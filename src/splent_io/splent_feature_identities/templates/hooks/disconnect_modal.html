@@ -1,0 +1,36 @@
+<!-- Disconnect Modal -->
+<div class="modal fade" id="disconnectModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Disconnect Account</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to disconnect <strong id="disconnectProvider"></strong>? You can reconnect it later.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form id="disconnectForm" method="POST" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger">Disconnect</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const disconnectModal = document.getElementById('disconnectModal');
+    if (disconnectModal) {
+        disconnectModal.addEventListener('show.bs.modal', function (event) {
+            const button = event.relatedTarget;
+            const provider = button.getAttribute('data-provider');
+            const providerId = button.getAttribute('data-provider-id');
+
+            document.getElementById('disconnectProvider').textContent = provider.toUpperCase();
+            const form = document.getElementById('disconnectForm');
+            form.action = `/account/disconnect/${provider}/${providerId}`;
+        });
+    }
+</script>
