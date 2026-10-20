@@ -7,7 +7,8 @@ from splent_framework.db import db
 class ExternalIdentity(db.Model):
     """An account on a sign-in provider (ORCID, GitHub…) linked to a user.
 
-    Same table as uvlhub's, so its data carries over as is. Each provider
+    The table keeps the name and columns of the application this feature was
+    ported from, so an existing database carries over as is. Each provider
     feature writes its own rows; this feature only reads and removes them.
     """
 

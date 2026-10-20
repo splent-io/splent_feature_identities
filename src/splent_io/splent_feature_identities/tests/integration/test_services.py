@@ -84,10 +84,21 @@ def test_login_hint_names_the_providers_of_an_oauth_account(clean_database):
     user = _user()
     service = IdentitiesService()
 
+    assert service.sign_in_providers(EMAIL) == []
     assert service.login_hint(EMAIL) is None
     service.add_identity(user.id, "orcid", "x")
     service.add_identity(user.id, "github", 2)
 
+    # The names, whatever language the sentence around them is in.
+    assert service.sign_in_providers(EMAIL) == ["GITHUB", "ORCID"]
     hint = service.login_hint(EMAIL)
-    assert "GITHUB or ORCID" in hint
+    assert "GITHUB" in hint and "ORCID" in hint
     assert service.login_hint("nobody@example.com") is None
+    assert service.login_hint(None) is None
+
+
+def test_login_hint_ignores_spaces_around_the_typed_address(clean_database):
+    user = _user()
+    IdentitiesService().add_identity(user.id, "orcid", "x")
+
+    assert IdentitiesService().sign_in_providers(f"  {EMAIL} ") == ["ORCID"]

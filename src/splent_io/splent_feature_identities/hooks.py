@@ -1,12 +1,17 @@
 """Template hooks for splent_feature_identities.
 
-The provider features (orcid, github) put their rows on the edit-profile
-page; their disconnect buttons open this modal. It goes in layout.scripts,
-not in the profile.edit.identities slot, because that slot sits inside the
-profile form and the modal carries a form of its own.
+The provider features (orcid, github) put their rows in profile's
+profile.edit.sections slot, and their disconnect buttons open this modal.
+The modal goes in layout.scripts, once per page, so two providers share one
+and it sits outside every card and form of the page.
+
+Under a wrong password on the login page this feature can name the
+providers the account signs in with (auth's auth.login.error_hint slot).
+It is off unless the product sets EXTERNAL_LOGIN_PASSWORD_HINT, because it
+tells whoever types an address that an account exists for it.
 """
 
-from flask import render_template, request
+from flask import current_app, render_template, request
 
 from splent_framework.hooks.template_hooks import register_template_hook
 
@@ -17,4 +22,21 @@ def disconnect_modal():
     return render_template("hooks/disconnect_modal.html")
 
 
+def login_password_hint():
+    # Only an explicit True turns it on: a product that never set it, or
+    # set it to something unreadable, does not reveal its accounts.
+    if current_app.config.get("EXTERNAL_LOGIN_PASSWORD_HINT") is not True:
+        return ""
+    from splent_io.splent_feature_identities.services import IdentitiesService
+
+    # auth renders this slot only after a wrong email or password, never for
+    # a throttled attempt or an account that is not active, so the address
+    # is the one just typed into the form.
+    hint = IdentitiesService().login_hint(request.form.get("email"))
+    if not hint:
+        return ""
+    return render_template("hooks/login_password_hint.html", hint=hint)
+
+
 register_template_hook("layout.scripts", disconnect_modal)
+register_template_hook("auth.login.error_hint", login_password_hint)

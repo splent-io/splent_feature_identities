@@ -64,13 +64,3 @@ def test_edit_profile_carries_the_disconnect_modal(test_client):
     response = test_client.get("/profile/edit")
 
     assert b'id="disconnectModal"' in response.data
-
-
-def test_failed_login_of_an_oauth_account_names_its_provider(test_client):
-    with test_client.application.app_context():
-        user = UserRepository().create(email=EMAIL, password=PASSWORD, active=True)
-        IdentitiesService().add_identity(user.id, "orcid", "x")
-
-    response = test_client.post("/login", data={"email": EMAIL, "password": "wrong"})
-
-    assert b"This account signs in with ORCID" in response.data

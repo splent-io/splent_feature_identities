@@ -1,4 +1,5 @@
 from flask import current_app
+from flask_babel import gettext as _
 from splent_framework.services.BaseService import BaseService
 
 from splent_io.splent_feature_auth.models import User
@@ -11,10 +12,10 @@ from splent_io.splent_feature_identities.signals import identity_disconnected
 class IdentitiesService(BaseService):
     """Who signs in with which provider account.
 
-    The rules every provider follows, as in uvlhub: an identity resolves to
-    the account it is linked to, and a sign-in never joins an existing account
-    because an email matches (nothing proves the person owns that address).
-    Linking happens from inside the account, through the connect flow.
+    The rules every provider follows: an identity resolves to the account it
+    is linked to, and a sign-in never joins an existing account because an
+    email matches (nothing proves the person owns that address). Linking
+    happens from inside the account, through the connect flow.
     """
 
     def __init__(self):
@@ -72,23 +73,32 @@ class IdentitiesService(BaseService):
         )
         return True
 
+    def sign_in_providers(self, email: str | None) -> list[str]:
+        """The providers the account with this email signs in with, by name.
+
+        Empty for an unknown address and for an account without a linked
+        provider.
+        """
+        if not email:
+            return []
+        user = User.query.filter_by(email=email.strip()).first()
+        if not user:
+            return []
+        return sorted(
+            {i.provider.upper() for i in self.repository.get_all_by_user(user.id)}
+        )
+
     def login_hint(self, email: str | None) -> str | None:
         """When email+password login fails, name the provider the account uses.
 
-        An account created through ORCID or GitHub has no usable password
-        until its owner resets it.
+        An account created through a provider has no password its owner
+        knows, so a wrong one is the expected outcome there. None when the
+        account has no linked provider, or there is no such account.
         """
-        if not email:
-            return None
-        user = User.query.filter_by(email=email.strip()).first()
-        if not user:
-            return None
-        providers = sorted(
-            {i.provider.upper() for i in self.repository.get_all_by_user(user.id)}
-        )
+        providers = self.sign_in_providers(email)
         if not providers:
             return None
-        return (
-            f"This account signs in with {' or '.join(providers)}. "
-            "Use that option above, or reset your password to set one."
+        return _(
+            "This account signs in with %(providers)s. Continue with it below.",
+            providers=f" {_('or')} ".join(providers),
         )

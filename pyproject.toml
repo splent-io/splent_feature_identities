@@ -32,7 +32,7 @@ cli_version = "1.25.1"
 # and provides.routes_manual (routes built from configuration at
 # registration time, which have no literal path to find in source).
 [tool.splent.contract]
-description = "Sign-in provider accounts (ORCID, GitHub…) linked to users: the identities page, disconnecting, and the shared OAuth registry"
+description = "Sign-in provider accounts (ORCID, GitHub…) linked to users, with the identities page, disconnecting, the shared OAuth registry and an optional hint on the login page"
 archetype = "full"
 
 [tool.splent.contract.provides]
@@ -40,22 +40,23 @@ routes     = ["/account/disconnect/<provider>/<provider_id>", "/account/identiti
 blueprints = ["identities_bp"]
 models     = ["ExternalIdentity"]
 commands   = []
-hooks      = ["layout.scripts"]
+hooks      = ["auth.login.error_hint", "layout.scripts"]
 services   = ["IdentitiesService"]
 signals    = ["identity-disconnected"]
-translations = []
+translations = ["es"]
 docker     = []
 
 [tool.splent.contract.requires]
 features = ["auth", "profile"]
-env_vars = []
+features_manual = ["profile"]
+env_vars = ["EXTERNAL_LOGIN_PASSWORD_HINT"]
 signals  = []
 
 [tool.splent.contract.extensible]
 services  = ["IdentitiesService"]
-templates = ["hooks/disconnect_modal.html", "identities/identities.html"]
+templates = ["hooks/disconnect_modal.html", "hooks/login_password_hint.html", "identities/identities.html"]
 models    = ["ExternalIdentity"]
-hooks     = ["layout.scripts"]
+hooks     = ["auth.login.error_hint", "layout.scripts"]
 routes    = true
 
 # ── Configuration ─────────────────────────────────────────────────────────────
@@ -73,3 +74,9 @@ routes    = true
 # becomes a comma separated string. Keys ending in _HOST_PORT get the
 # product's port offset, so two products can run at once.
 [tool.splent.config]
+# On the login page, after a wrong email or password, name the providers the
+# account signs in with ("This account signs in with ORCID"), for people who
+# opened their account through a provider and never had a password. Off by
+# default because it tells whoever types an address that an account exists
+# for it and how it signs in.
+EXTERNAL_LOGIN_PASSWORD_HINT = false
