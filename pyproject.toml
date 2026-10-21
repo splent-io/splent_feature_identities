@@ -32,7 +32,7 @@ cli_version = "1.25.1"
 # and provides.routes_manual (routes built from configuration at
 # registration time, which have no literal path to find in source).
 [tool.splent.contract]
-description = "Sign-in provider accounts (ORCID, GitHub…) linked to users, with the identities page, disconnecting, the shared OAuth registry and an optional hint on the login page"
+description = "Sign-in provider accounts (ORCID, GitHub…) linked to users, with the identities page, disconnecting, the shared OAuth registry, the rule that keeps a product without signup closed, and an optional hint on the login page"
 archetype = "full"
 
 [tool.splent.contract.provides]
@@ -48,6 +48,7 @@ docker     = []
 
 [tool.splent.contract.requires]
 features = ["auth", "profile"]
+features_optional = ["signup"]
 features_manual = ["profile"]
 env_vars = ["EXTERNAL_LOGIN_PASSWORD_HINT"]
 signals  = []

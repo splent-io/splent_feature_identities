@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-10-21 00:49+0200\n"
+"POT-Creation-Date: 2026-10-21 02:30+0200\n"
 "PO-Revision-Date: 2026-10-21 00:14+0200\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -18,14 +18,27 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: src/splent_io/splent_feature_identities/services.py:102
+#: src/splent_io/splent_feature_identities/services.py:101
+#, python-format
+msgid ""
+"New accounts are opened by an administrator, so signing in with "
+"%(provider)s cannot create one. Ask an administrator for access. If you "
+"already have an account, sign in as usual and connect %(provider)s from "
+"your profile."
+msgstr ""
+"Las cuentas nuevas las abre un administrador, así que iniciar sesión con "
+"%(provider)s no puede crear una. Pide acceso a un administrador. Si ya "
+"tienes una cuenta, inicia sesión como siempre y conecta %(provider)s desde"
+" tu perfil."
+
+#: src/splent_io/splent_feature_identities/services.py:134
 #, python-format
 msgid "This account signs in with %(providers)s. Continue with it below."
 msgstr ""
 "Esta cuenta inicia sesión con %(providers)s. Continúa con esa opción más "
 "abajo."
 
-#: src/splent_io/splent_feature_identities/services.py:103
+#: src/splent_io/splent_feature_identities/services.py:135
 msgid "or"
 msgstr "o"
 

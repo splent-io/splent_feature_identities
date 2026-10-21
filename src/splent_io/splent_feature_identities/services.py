@@ -8,6 +8,12 @@ from splent_io.splent_feature_identities.repositories import (
 )
 from splent_io.splent_feature_identities.signals import identity_disconnected
 
+# The blueprint of splent_feature_signup, the optional feature that opens
+# registration. A product without it is closed: its accounts are opened by
+# an administrator. signup registers no service, and the app keeps no list of
+# its features, so its blueprint is how a product tells that it has signup.
+SIGNUP_BLUEPRINT = "signup"
+
 
 class IdentitiesService(BaseService):
     """Who signs in with which provider account.
@@ -72,6 +78,32 @@ class IdentitiesService(BaseService):
             provider_id=str(provider_id),
         )
         return True
+
+    def registration_is_open(self) -> bool:
+        """Whether signing in through a provider may open a new account.
+
+        Only when the product installs signup. Products are closed by
+        default, and a provider must not be a way around that. Signing in
+        to an account already linked, and linking a provider from inside an
+        account, work either way.
+        """
+        return SIGNUP_BLUEPRINT in current_app.blueprints
+
+    def closed_registration_message(self, provider: str) -> str:
+        """What a provider tells a visitor whose sign-in would have opened
+        an account in a closed product. ``provider`` is the name shown to
+        people (ORCID, GitHub).
+
+        It names no account and no address, so it tells a stranger nothing
+        about who has an account here.
+        """
+        return _(
+            "New accounts are opened by an administrator, so signing in with "
+            "%(provider)s cannot create one. Ask an administrator for access. "
+            "If you already have an account, sign in as usual and connect "
+            "%(provider)s from your profile.",
+            provider=provider,
+        )
 
     def sign_in_providers(self, email: str | None) -> list[str]:
         """The providers the account with this email signs in with, by name.

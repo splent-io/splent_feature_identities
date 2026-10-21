@@ -26,9 +26,39 @@ product starts. What this feature provides and requires is listed in the
 | A sign-in never joins an existing account because an email matches, since nothing proves the person owns that address | `email_in_use(email)` covers accounts and other providers' rows |
 | Linking happens from inside the account, through the provider's connect flow | `add_identity(...)` while signed in |
 | Disconnecting is for the owner only | `disconnect(user, provider, provider_id)` returns False for someone else's |
+| A sign-in opens a new account only when the product installs signup | `registration_is_open()`, and `closed_registration_message(provider)` for the refusal |
 
 After a disconnect it sends `identity-disconnected` with `user`, `provider`
 and `provider_id`, so the provider feature drops what it keeps of its own.
+
+## Closed products
+
+A product that does not install `splent_feature_signup`, the optional
+feature that opens registration, is closed, and an administrator opens its
+accounts. A provider must not be a way around that. Before it creates an
+account it asks `registration_is_open()`, which is true only when signup's
+blueprint is registered, and in a closed product it refuses with
+`closed_registration_message(provider)` instead.
+
+| Visitor | Product with signup | Product without signup |
+|---|---|---|
+| Signs in with a provider account already linked | Signed in | Signed in |
+| Connects a provider from inside their account | Linked | Linked |
+| Signs in with a provider account linked to nobody | A new account is opened | Refused, and told to ask an administrator for access or to connect the provider from their profile |
+
+The message names no account and no address, so in a closed product the
+refusal tells a stranger nothing about who has an account. It is translated,
+and it reads "New accounts are opened by an administrator, so signing in with
+ORCID cannot create one. Ask an administrator for access. If you already have
+an account, sign in as usual and connect ORCID from your profile."
+
+```python
+from splent_io.splent_feature_identities.services import IdentitiesService
+
+identities = IdentitiesService()
+if not identities.registration_is_open():
+    return None, identities.closed_registration_message("MyProvider")
+```
 
 ## Settings
 
@@ -96,7 +126,8 @@ GitHub takes order 10 and ORCID 20 in all three slots.
 
 ## Translations
 
-The login hint ships with a Spanish catalog.
+The login hint and the closed registration message ship with a Spanish
+catalog.
 
 ## Use it in a product
 
