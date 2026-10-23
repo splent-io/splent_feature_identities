@@ -64,3 +64,29 @@ def test_edit_profile_carries_the_disconnect_modal(test_client):
     response = test_client.get("/profile/edit")
 
     assert b'id="disconnectModal"' in response.data
+
+
+def test_identities_page_names_the_provider_and_links_to_its_account(
+    test_client, fake_oauth
+):
+    user_id = _login(test_client)
+    with test_client.application.app_context():
+        IdentitiesService().add_identity(user_id, "acme", "acme-7", "ada")
+
+    html = test_client.get("/account/identities").get_data(as_text=True)
+
+    assert "Acme ID" in html
+    assert 'href="https://acme.example/acme-7"' in html
+    assert ">ada</a>" in html
+
+
+def test_disconnect_names_the_provider_as_people_know_it(test_client, fake_oauth):
+    user_id = _login(test_client)
+    with test_client.application.app_context():
+        IdentitiesService().add_identity(user_id, "acme", "acme-7")
+
+    test_client.post("/account/disconnect/acme/acme-7")
+
+    with test_client.session_transaction() as sess:
+        flashes = [tuple(flash) for flash in sess.get("_flashes", [])]
+    assert ("success", "Disconnected Acme ID.") in flashes

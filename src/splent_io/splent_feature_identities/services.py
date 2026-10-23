@@ -1,18 +1,65 @@
+import secrets
+
 from flask import current_app
 from flask_babel import gettext as _
 from splent_framework.services.BaseService import BaseService
+from splent_framework.services.service_locator import get_all_services, service_proxy
+from sqlalchemy.exc import IntegrityError
 
 from splent_io.splent_feature_auth.models import User
+from splent_io.splent_feature_identities.oauth import oauth_provider
 from splent_io.splent_feature_identities.repositories import (
     ExternalIdentityRepository,
 )
 from splent_io.splent_feature_identities.signals import identity_disconnected
+from splent_io.splent_feature_profile.services import (
+    UserProfileService,
+    profile_values,
+)
 
 # The blueprint of splent_feature_signup, the optional feature that opens
 # registration. A product without it is closed: its accounts are opened by
 # an administrator. signup registers no service, and the app keeps no list of
 # its features, so its blueprint is how a product tells that it has signup.
 SIGNUP_BLUEPRINT = "signup"
+
+# Through the locator, so a feature that refines AuthenticationService is the
+# one that opens the account.
+authentication_service = service_proxy("AuthenticationService")
+
+# What the form a new account is opened with carries that is not for the
+# listeners of user-registered: the address, which goes to create_user by
+# name, the names create_user and the signal keep for themselves, and the
+# form's plumbing.
+_NOT_PASSED_ON = frozenset(
+    {
+        "email",
+        "password",
+        "role",
+        "active",
+        "user",
+        "sender",
+        "provider",
+        "email_verified",
+        "submit",
+        "csrf_token",
+        "next",
+    }
+)
+
+
+class AccountNotOpened(Exception):
+    """A provider sign-in could not open an account, and none was left
+    behind."""
+
+
+class EmailTaken(AccountNotOpened):
+    """Another account already has the address."""
+
+
+class IdentityTaken(AccountNotOpened):
+    """The provider account got linked to an account meanwhile (the same
+    sign-in finished twice, from two tabs)."""
 
 
 class IdentitiesService(BaseService):
@@ -21,7 +68,8 @@ class IdentitiesService(BaseService):
     The rules every provider follows: an identity resolves to the account it
     is linked to, and a sign-in never joins an existing account because an
     email matches (nothing proves the person owns that address). Linking
-    happens from inside the account, through the connect flow.
+    happens from inside the account, through the connect flow, and an
+    account links one account of each provider at most.
     """
 
     def __init__(self):
@@ -33,19 +81,15 @@ class IdentitiesService(BaseService):
     def get_identity(self, provider: str, provider_id):
         return self.repository.get_by_provider_id(provider, provider_id)
 
+    def identity_of(self, user_id: int, provider: str):
+        """The account's identity on ``provider``, or None."""
+        return self.repository.get_by_user_and_provider(user_id, provider)
+
     def linked_user(self, provider: str, provider_id) -> User | None:
         identity = self.repository.get_by_provider_id(provider, provider_id)
         if identity and identity.user_id:
             return self.repository.session.get(User, identity.user_id)
         return None
-
-    def email_in_use(self, email: str | None) -> bool:
-        """Whether an account, or another provider identity, claims the email."""
-        if not email:
-            return False
-        if User.query.filter_by(email=email).first() is not None:
-            return True
-        return self.repository.get_by_email(email) is not None
 
     def add_identity(
         self,
@@ -53,7 +97,7 @@ class IdentitiesService(BaseService):
         provider: str,
         provider_id,
         provider_username: str | None = None,
-        email: str | None = None,
+        provider_email_verified: str | None = None,
         commit: bool = True,
     ):
         return self.repository.create(
@@ -62,8 +106,168 @@ class IdentitiesService(BaseService):
             provider=provider,
             provider_id=str(provider_id),
             provider_username=provider_username,
-            email=email,
+            provider_email_verified=provider_email_verified,
         )
+
+    def refresh_username(self, identity, username: str | None) -> None:
+        """Keep the name the provider account goes by (a GitHub login that
+        was renamed) up to date when its owner signs in."""
+        if username and identity.provider_username != username:
+            identity.provider_username = username
+            self.repository.session.commit()
+
+    def link(self, user, provider, account) -> str | None:
+        """Link the provider account to ``user``, who is signed in.
+
+        ``provider`` is the OAuthProvider and ``account`` the ProviderAccount
+        its callback read. Returns None when it is linked (or already was),
+        and otherwise the message that says why it was not.
+        """
+        existing = self.get_identity(provider.name, account.provider_id)
+        if existing is not None:
+            if existing.user_id == user.id:
+                return None
+            return _(
+                "This %(provider)s account is already connected to another "
+                "account here.",
+                provider=provider.label,
+            )
+        if self.identity_of(user.id, provider.name) is not None:
+            return _(
+                "Your account is already connected to another %(provider)s "
+                "account. Disconnect that one first.",
+                provider=provider.label,
+            )
+        try:
+            self.add_identity(
+                user.id,
+                provider.name,
+                account.provider_id,
+                provider_username=account.username,
+                provider_email_verified=_proof(account.email, user.email),
+            )
+        except IntegrityError:
+            # The same connect finished twice, or another account took the
+            # provider account in between.
+            self.repository.session.rollback()
+            current_app.logger.warning(
+                "Could not link %s %s to user %s",
+                provider.name,
+                account.provider_id,
+                user.id,
+            )
+            return _(
+                "Could not connect %(provider)s. Please try again.",
+                provider=provider.label,
+            )
+        return None
+
+    def open_account(self, provider, account, form) -> User:
+        """Open an account for someone ``provider`` vouches for, linked to it.
+
+        ``form`` is the one the person finished opening it with (forms.py):
+        the address when the provider verified none, and the profile's
+        fields. The account is opened through auth's create_user, so every
+        listener of user-registered hears about it, the way a sign-up is
+        heard: the profile, a confirmation feature, a search index. The
+        signal also carries ``provider`` and ``email_verified``.
+
+        An address the provider verified opens the account at once. One the
+        person typed is not verified, and auth decides: when the product
+        confirms addresses the account waits, inactive, for the link the
+        confirmation feature sends.
+
+        Raises EmailTaken when another account has the address, IdentityTaken
+        when the provider account was linked meanwhile, and AccountNotOpened
+        when the account could not be opened. Nothing is left behind.
+        """
+        verified = account.email is not None
+        email = account.email if verified else (form.email.data or "").strip()
+        if not email or not authentication_service.is_email_available(email):
+            raise EmailTaken()
+        if self.get_identity(provider.name, account.provider_id) is not None:
+            raise IdentityTaken()
+
+        passed_on = {
+            name: value
+            for name, value in form.data.items()
+            if name not in _NOT_PASSED_ON
+        }
+        create = {"active": True} if verified else {}
+        try:
+            user = authentication_service.create_user(
+                email=email,
+                # Nobody knows it. The owner signs in through the provider,
+                # and sets a password of their own with the reset if they
+                # want one.
+                password=secrets.token_urlsafe(32),
+                role="user",
+                **create,
+                **passed_on,
+                provider=provider.name,
+                email_verified=verified,
+            )
+        except IntegrityError as exc:
+            # Another account took the address between the check and the
+            # insert.
+            self.repository.session.rollback()
+            raise EmailTaken() from exc
+        except Exception as exc:
+            self.repository.session.rollback()
+            current_app.logger.exception(
+                "Could not open an account through %s", provider.name
+            )
+            raise AccountNotOpened() from exc
+
+        _save_profile(user, form)
+        try:
+            self.add_identity(
+                user.id,
+                provider.name,
+                account.provider_id,
+                provider_username=account.username,
+                provider_email_verified=email if verified else None,
+            )
+        except IntegrityError as exc:
+            self.repository.session.rollback()
+            _discard(user)
+            raise IdentityTaken() from exc
+        return user
+
+    def warn_address_holder(self, email: str, provider) -> bool:
+        """Tell the holder of ``email`` that someone tried to open an account
+        with it through ``provider``.
+
+        A sign-in that typed an address with an account here is answered
+        exactly like one that opened an account ("we sent you a link"), so
+        whoever typed it learns nothing about the address. The holder hears
+        about it instead, and how to connect the provider if it was them.
+        Sent through the product's MailService. Returns whether it went.
+        """
+        if "MailService" not in get_all_services(current_app):
+            current_app.logger.info(
+                "No MailService, so the holder of an address used to sign in "
+                "with %s was not told",
+                provider.name,
+            )
+            return False
+        subject = _("Someone tried to open an account with your address")
+        body = _(
+            "Someone tried to open an account with this address by signing in "
+            "with %(provider)s. This address already has an account, so no "
+            "other one was opened.\n\n"
+            "If it was you, sign in as usual and connect %(provider)s from "
+            "your profile. If it was not, you do not need to do anything.",
+            provider=provider.label,
+        )
+        try:
+            return bool(service_proxy("MailService").send(email, subject, body))
+        except Exception:
+            current_app.logger.exception(
+                "Could not tell the holder of an address about a %s sign-in",
+                provider.name,
+            )
+            return False
 
     def disconnect(self, user, provider: str, provider_id) -> bool:
         """Unlink one of the user's own identities. False if it is not theirs."""
@@ -106,7 +310,8 @@ class IdentitiesService(BaseService):
         )
 
     def sign_in_providers(self, email: str | None) -> list[str]:
-        """The providers the account with this email signs in with, by name.
+        """The providers the account with this email signs in with, by the
+        name people know them by.
 
         Empty for an unknown address and for an account without a linked
         provider.
@@ -117,7 +322,7 @@ class IdentitiesService(BaseService):
         if not user:
             return []
         return sorted(
-            {i.provider.upper() for i in self.repository.get_all_by_user(user.id)}
+            {_label(i.provider) for i in self.repository.get_all_by_user(user.id)}
         )
 
     def login_hint(self, email: str | None) -> str | None:
@@ -133,4 +338,51 @@ class IdentitiesService(BaseService):
         return _(
             "This account signs in with %(providers)s. Continue with it below.",
             providers=f" {_('or')} ".join(providers),
+        )
+
+
+def _label(provider: str) -> str:
+    """The name people know a provider by, from its registration, or the
+    stored key in capitals for one no feature registers any more."""
+    registered = oauth_provider(provider)
+    return registered.label if registered else provider.upper()
+
+
+def _proof(provider_email: str | None, account_email: str | None) -> str | None:
+    """The provider's verified address, kept only when it is the account's
+    own: the proof that address was verified, never a second one."""
+    if not provider_email or not account_email:
+        return None
+    if provider_email.strip().lower() != account_email.strip().lower():
+        return None
+    return provider_email
+
+
+def _save_profile(user, form) -> None:
+    """Write the profile fields of ``form`` onto the new account's profile,
+    the way profile's edit page does.
+
+    profile made the profile on user-registered, with the name and surname.
+    The fields other features registered with profile (academic_profile's
+    affiliation) are saved here, onto the columns those features added.
+    """
+    profiles = UserProfileService()
+    values = profile_values(form)
+    if not values:
+        return
+    profile = profiles.get_or_create_by_user_id(user.id)
+    profiles.update(profile.id, **values)
+
+
+def _discard(user) -> None:
+    """Remove an account opened for a sign-in that turned out to be linked
+    already, with its profile, so no second account is left behind."""
+    try:
+        profile = UserProfileService().get_by_user_id(user.id)
+        if profile is not None:
+            UserProfileService().delete(profile.id)
+        authentication_service.delete_account(user)
+    except Exception:
+        current_app.logger.exception(
+            "Could not remove account %s, opened twice for one sign-in", user.id
         )

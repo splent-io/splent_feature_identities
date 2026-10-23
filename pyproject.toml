@@ -37,7 +37,7 @@ description = "Sign-in provider accounts (ORCID, GitHub…) linked to users, wit
 archetype = "full"
 
 [tool.splent.contract.provides]
-routes     = ["/account/disconnect/<provider>/<provider_id>", "/account/identities"]
+routes     = ["/account/complete-signup", "/account/disconnect/<provider>/<provider_id>", "/account/identities"]
 blueprints = ["identities_bp"]
 models     = ["ExternalIdentity"]
 commands   = []
@@ -50,13 +50,13 @@ docker     = []
 [tool.splent.contract.requires]
 features = ["auth", "profile"]
 features_manual = ["profile"]
-features_optional = ["signup"]
-env_vars = ["EXTERNAL_LOGIN_PASSWORD_HINT"]
+features_optional = ["mail", "signup"]
+env_vars = ["EXTERNAL_LOGIN_PASSWORD_HINT", "OAUTH_REDIRECT_BASE_URL", "OAUTH_TIMEOUT"]
 signals  = []
 
 [tool.splent.contract.extensible]
 services  = ["IdentitiesService"]
-templates = ["hooks/disconnect_modal.html", "hooks/login_password_hint.html", "identities/identities.html"]
+templates = ["hooks/disconnect_modal.html", "hooks/login_password_hint.html", "identities/complete_signup.html", "identities/identities.html"]
 models    = ["ExternalIdentity"]
 hooks     = ["auth.login.error_hint", "layout.scripts"]
 routes    = true
@@ -82,3 +82,12 @@ routes    = true
 # default because it tells whoever types an address that an account exists
 # for it and how it signs in.
 EXTERNAL_LOGIN_PASSWORD_HINT = false
+
+# The address people reach the site at (https://www.example.org). Every
+# provider's callback is built on it, so it is the one registered with the
+# provider whatever Host header a request carries. Empty builds it from the
+# request, which behind a reverse proxy needs SPLENT_TRUSTED_PROXIES.
+OAUTH_REDIRECT_BASE_URL = ""
+# Seconds to wait for a provider on every request of the sign-in (the token,
+# who signed in) before telling the person it could not be reached.
+OAUTH_TIMEOUT = 10

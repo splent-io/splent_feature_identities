@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-10-21 02:30+0200\n"
+"POT-Creation-Date: 2026-10-23 14:28+0000\n"
 "PO-Revision-Date: 2026-10-21 00:14+0200\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -18,7 +18,165 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: src/splent_io/splent_feature_identities/services.py:101
+#: src/splent_io/splent_feature_identities/flow.py:100
+#, python-format
+msgid "Sign in to connect %(provider)s to your account."
+msgstr "Inicia sesión para conectar %(provider)s a tu cuenta."
+
+#: src/splent_io/splent_feature_identities/flow.py:116
+#, python-format
+msgid "%(provider)s did not confirm the sign-in. Please try again."
+msgstr "%(provider)s no confirmó el inicio de sesión. Inténtalo de nuevo."
+
+#: src/splent_io/splent_feature_identities/flow.py:134
+#, python-format
+msgid "%(provider)s did not say who you are. Please try again."
+msgstr "%(provider)s no dijo quién eres. Inténtalo de nuevo."
+
+#: src/splent_io/splent_feature_identities/flow.py:149
+#, python-format
+msgid "%(provider)s is connected to your account."
+msgstr "%(provider)s está conectado a tu cuenta."
+
+#: src/splent_io/splent_feature_identities/flow.py:167
+#, python-format
+msgid ""
+"This %(provider)s account is not connected to any account here. To use it"
+" with yours, connect %(provider)s from your profile."
+msgstr ""
+"Esta cuenta de %(provider)s no está conectada a ninguna cuenta de aquí. "
+"Para usarla con la tuya, conecta %(provider)s desde tu perfil."
+
+#: src/splent_io/splent_feature_identities/flow.py:193
+#, python-format
+msgid "Signed in with %(provider)s."
+msgstr "Has iniciado sesión con %(provider)s."
+
+#: src/splent_io/splent_feature_identities/flow.py:247
+#, python-format
+msgid "That sign-in was already used. Sign in with %(provider)s again."
+msgstr "Ese inicio de sesión ya se usó. Inicia sesión con %(provider)s de nuevo."
+
+#: src/splent_io/splent_feature_identities/flow.py:255
+msgid "Could not open your account. Please try again."
+msgstr "No se pudo abrir tu cuenta. Inténtalo de nuevo."
+
+#: src/splent_io/splent_feature_identities/flow.py:278
+#, python-format
+msgid "Signing in with %(provider)s is not available here."
+msgstr "Iniciar sesión con %(provider)s no está disponible aquí."
+
+#: src/splent_io/splent_feature_identities/flow.py:292
+#: src/splent_io/splent_feature_identities/oauth.py:180
+#, python-format
+msgid "Could not reach %(provider)s. Please try again."
+msgstr "No se pudo contactar con %(provider)s. Inténtalo de nuevo."
+
+#: src/splent_io/splent_feature_identities/flow.py:320
+msgid ""
+"This account is not active yet. Follow the link in the confirmation email"
+" we sent you."
+msgstr ""
+"Esta cuenta aún no está activa. Sigue el enlace del correo de "
+"confirmación que te enviamos."
+
+#: src/splent_io/splent_feature_identities/flow.py:323
+msgid "This account is not active. Ask an administrator to activate it."
+msgstr "Esta cuenta no está activa. Pide a un administrador que la active."
+
+#: src/splent_io/splent_feature_identities/flow.py:328
+#, python-format
+msgid ""
+"We sent a link to %(email)s. Follow it to confirm the address, then sign "
+"in with %(provider)s."
+msgstr ""
+"Hemos enviado un enlace a %(email)s. Síguelo para confirmar la dirección "
+"y luego inicia sesión con %(provider)s."
+
+#: src/splent_io/splent_feature_identities/flow.py:337
+#, python-format
+msgid ""
+"We could not open an account with these details. If you already have an "
+"account here, sign in as usual and connect %(provider)s from your "
+"profile."
+msgstr ""
+"No pudimos abrir una cuenta con estos datos. Si ya tienes una cuenta "
+"aquí, inicia sesión como siempre y conecta %(provider)s desde tu perfil."
+
+#: src/splent_io/splent_feature_identities/forms.py:37
+msgid "Email"
+msgstr "Correo electrónico"
+
+#: src/splent_io/splent_feature_identities/forms.py:39
+msgid "Create account"
+msgstr "Crear cuenta"
+
+#: src/splent_io/splent_feature_identities/oauth.py:190
+#, python-format
+msgid "%(provider)s is rate limiting requests. Please try again in a minute."
+msgstr ""
+"%(provider)s está limitando las peticiones. Inténtalo de nuevo dentro de "
+"un minuto."
+
+#: src/splent_io/splent_feature_identities/oauth.py:210
+#, python-format
+msgid "%(provider)s did not answer as expected. Please try again."
+msgstr "%(provider)s no respondió como se esperaba. Inténtalo de nuevo."
+
+#: src/splent_io/splent_feature_identities/routes.py:32
+msgid "Identity not found or unauthorized."
+msgstr "Identidad no encontrada o no autorizada."
+
+#: src/splent_io/splent_feature_identities/routes.py:38
+#, python-format
+msgid "Disconnected %(provider)s."
+msgstr "%(provider)s desconectado."
+
+#: src/splent_io/splent_feature_identities/routes.py:56
+msgid "That sign-in has expired. Please sign in again."
+msgstr "Ese inicio de sesión ha caducado. Inicia sesión de nuevo."
+
+#: src/splent_io/splent_feature_identities/services.py:131
+#, python-format
+msgid "This %(provider)s account is already connected to another account here."
+msgstr "Esta cuenta de %(provider)s ya está conectada a otra cuenta de aquí."
+
+#: src/splent_io/splent_feature_identities/services.py:137
+#, python-format
+msgid ""
+"Your account is already connected to another %(provider)s account. "
+"Disconnect that one first."
+msgstr ""
+"Tu cuenta ya está conectada a otra cuenta de %(provider)s. Desconecta esa"
+" primero."
+
+#: src/splent_io/splent_feature_identities/services.py:160
+#, python-format
+msgid "Could not connect %(provider)s. Please try again."
+msgstr "No se pudo conectar %(provider)s. Inténtalo de nuevo."
+
+#: src/splent_io/splent_feature_identities/services.py:254
+msgid "Someone tried to open an account with your address"
+msgstr "Alguien intentó abrir una cuenta con tu dirección"
+
+#: src/splent_io/splent_feature_identities/services.py:256
+#, python-format
+msgid ""
+"Someone tried to open an account with this address by signing in with "
+"%(provider)s. This address already has an account, so no other one was "
+"opened.\n"
+"\n"
+"If it was you, sign in as usual and connect %(provider)s from your "
+"profile. If it was not, you do not need to do anything."
+msgstr ""
+"Alguien intentó abrir una cuenta con esta dirección iniciando sesión con "
+"%(provider)s. Esta dirección ya tiene una cuenta, así que no se abrió "
+"otra.\n"
+"\n"
+"Si fuiste tú, inicia sesión como siempre y conecta %(provider)s desde tu "
+"perfil. Si no fuiste tú, no tienes que hacer nada."
+
+#: src/splent_io/splent_feature_identities/services.py:305
 #, python-format
 msgid ""
 "New accounts are opened by an administrator, so signing in with "
@@ -28,17 +186,57 @@ msgid ""
 msgstr ""
 "Las cuentas nuevas las abre un administrador, así que iniciar sesión con "
 "%(provider)s no puede crear una. Pide acceso a un administrador. Si ya "
-"tienes una cuenta, inicia sesión como siempre y conecta %(provider)s desde"
-" tu perfil."
+"tienes una cuenta, inicia sesión como siempre y conecta %(provider)s "
+"desde tu perfil."
 
-#: src/splent_io/splent_feature_identities/services.py:134
+#: src/splent_io/splent_feature_identities/services.py:339
 #, python-format
 msgid "This account signs in with %(providers)s. Continue with it below."
 msgstr ""
 "Esta cuenta inicia sesión con %(providers)s. Continúa con esa opción más "
 "abajo."
 
-#: src/splent_io/splent_feature_identities/services.py:135
+#: src/splent_io/splent_feature_identities/services.py:340
 msgid "or"
 msgstr "o"
+
+#: src/splent_io/splent_feature_identities/templates/identities/complete_signup.html:8
+#: src/splent_io/splent_feature_identities/templates/identities/complete_signup.html:14
+msgid "Create your account"
+msgstr "Crea tu cuenta"
+
+#: src/splent_io/splent_feature_identities/templates/identities/complete_signup.html:23
+#, python-format
+msgid ""
+"You signed in with %(provider)s as %(account)s. Check your details to "
+"open your account here."
+msgstr ""
+"Has iniciado sesión con %(provider)s como %(account)s. Revisa tus datos "
+"para abrir tu cuenta aquí."
+
+#: src/splent_io/splent_feature_identities/templates/identities/complete_signup.html:28
+#, python-format
+msgid "Your account will use %(email)s, the address %(provider)s verified."
+msgstr "Tu cuenta usará %(email)s, la dirección que %(provider)s verificó."
+
+#: src/splent_io/splent_feature_identities/templates/identities/complete_signup.html:39
+msgid "Your email address"
+msgstr "Tu dirección de correo"
+
+#: src/splent_io/splent_feature_identities/templates/identities/complete_signup.html:41
+#, python-format
+msgid ""
+"%(provider)s does not share a verified address, so we will send a link to"
+" this one to confirm it."
+msgstr ""
+"%(provider)s no comparte una dirección verificada, así que enviaremos un "
+"enlace a esta para confirmarla."
+
+#: src/splent_io/splent_feature_identities/templates/identities/complete_signup.html:58
+msgid "Already have an account?"
+msgstr "¿Ya tienes una cuenta?"
+
+#: src/splent_io/splent_feature_identities/templates/identities/complete_signup.html:58
+msgid "Log in"
+msgstr "Iniciar sesión"
 

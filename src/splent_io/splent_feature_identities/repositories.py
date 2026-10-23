@@ -15,7 +15,7 @@ class ExternalIdentityRepository(BaseRepository):
     def get_all_by_user(self, user_id: int) -> list[ExternalIdentity]:
         return self.model.query.filter_by(user_id=user_id).all()
 
-    def get_by_email(self, email: str) -> ExternalIdentity | None:
-        if not email:
-            return None
-        return self.model.query.filter_by(email=email).first()
+    def get_by_user_and_provider(
+        self, user_id: int, provider: str
+    ) -> ExternalIdentity | None:
+        return self.model.query.filter_by(user_id=user_id, provider=provider).first()

@@ -99,12 +99,14 @@ def test_with_the_setting_a_wrong_password_names_the_provider(test_client, hint_
     assert page.index('data-reason="credentials"') < page.index(HINT)
 
 
-def test_the_hint_names_every_provider_of_the_account(test_client, hint_on):
-    _account(test_client, "orcid", "github")
+def test_the_hint_names_every_provider_of_the_account(test_client, hint_on, fake_oauth):
+    _account(test_client, "zeta", "acme")
 
     page = _login(test_client)
 
-    assert "This account signs in with GITHUB or ORCID" in page
+    # By the name a provider registers with (acme's is "Acme ID"), and one
+    # no feature registers any more by its key in capitals.
+    assert "This account signs in with Acme ID or ZETA" in page
 
 
 def test_no_hint_for_an_account_without_a_provider(test_client, hint_on):
@@ -135,11 +137,11 @@ def test_no_hint_on_the_login_page_before_anyone_tries(test_client, hint_on):
     assert HINT not in test_client.get("/login").get_data(as_text=True)
 
 
-def test_the_hint_speaks_spanish(test_client, hint_on):
-    _account(test_client, "orcid", "github")
+def test_the_hint_speaks_spanish(test_client, hint_on, fake_oauth):
+    _account(test_client, "zeta", "acme")
     with test_client.session_transaction() as session:
         session["locale"] = "es"
 
     page = _login(test_client)
 
-    assert "Esta cuenta inicia sesión con GITHUB o ORCID" in page
+    assert "Esta cuenta inicia sesión con Acme ID o ZETA" in page
