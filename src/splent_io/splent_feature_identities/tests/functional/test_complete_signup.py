@@ -52,8 +52,11 @@ def _flashes(test_client):
 
 
 def _signed_in(test_client):
+    """The id of the account the session is signed in to, or None. auth
+    1.22 keeps "<id>:<session version>", and earlier ones the bare id."""
     with test_client.session_transaction() as sess:
-        return sess.get("_user_id")
+        signed = sess.get("_user_id")
+    return str(signed).split(":", 1)[0] if signed else None
 
 
 def _account_of(test_client, email):
