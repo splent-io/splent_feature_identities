@@ -158,10 +158,17 @@ def callback_url(provider: OAuthProvider) -> str:
     address people used when the app trusts the proxy
     (SPLENT_TRUSTED_PROXIES).
     """
+    return public_url(provider.callback_endpoint)
+
+
+def public_url(endpoint: str, **values) -> str:
+    """The full address of ``endpoint``, on OAUTH_REDIRECT_BASE_URL when the
+    product sets it and from the request otherwise (see callback_url). A
+    link that leaves the site, to a provider or in a mail, is built here."""
     base = current_app.config.get("OAUTH_REDIRECT_BASE_URL")
     if base:
-        return base + url_for(provider.callback_endpoint)
-    return url_for(provider.callback_endpoint, _external=True)
+        return base + url_for(endpoint, **values)
+    return url_for(endpoint, _external=True, **values)
 
 
 def fetch_json(client, provider: OAuthProvider, path: str, token):

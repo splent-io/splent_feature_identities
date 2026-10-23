@@ -30,8 +30,8 @@ behave the same way.
 | A sign-in never joins an existing account because an email matches, since nothing proves the person owns the account here | An address another account has opens nothing (`EmailTaken`) |
 | Linking happens from inside the account, through the provider's connect link | `link(user, provider, account)`, only for the account that started the connect |
 | An account links one account of each provider, and a provider account is linked to one account | `UNIQUE(user_id, provider)` and `UNIQUE(provider, provider_id)` |
-| A new account is opened by auth's `create_user`, so every listener of `user-registered` hears of it | `open_account(provider, account, form)` |
-| An address the person types is not verified | The signal carries `email_verified=False`, and auth decides whether the account waits for its confirmation |
+| A new account is opened by auth's `create_user`, so every listener of `user-registered` hears of it | `open_account(provider, account, form, confirmed=False)` |
+| An address the person types is not verified until its holder says so | Where the product confirms addresses, nothing is opened until the link mailed to it is followed and the same provider account signs in again (below) |
 | Disconnecting is for the owner only | `disconnect(user, provider, provider_id)` returns False for someone else's |
 | A sign-in opens a new account only when the product installs signup | `registration_is_open()`, and `closed_registration_message(provider)` for the refusal |
 
@@ -51,7 +51,7 @@ long for its column is fixed there instead of failing in the database.
 | The provider | The page | The account |
 |---|---|---|
 | Verified the address (GitHub's verified primary email) | Says which address the account will use, and asks no other | Active at once, signed in, and `provider_email_verified` keeps the address as its proof |
-| Verified none (ORCID never does) | Asks for one | Opened with `email_verified=False`. When the product confirms addresses, it waits inactive for the confirmation link |
+| Verified none (ORCID never does) | Asks for one | Not opened yet where the product confirms addresses: a link goes to the address (below). In a product that confirms none it is opened at once, with `email_verified=False` |
 
 The account is opened by `AuthenticationService.create_user`, through the
 locator, with the form's fields on the `user-registered` signal (as the
@@ -59,19 +59,41 @@ sign-up does) plus `provider` and `email_verified`. Its password is random
 and nobody knows it: the owner signs in through the provider, and sets one
 with the reset if they want.
 
+### A typed address opens the account through a link
+
+Where the product confirms addresses (a confirmation feature is installed,
+as in uvlhub), a typed address opens nothing when the last step is sent:
+
+1. A link to `/account/complete-signup/<token>` goes to the address. The
+   token is signed for this purpose alone, works for 24 hours
+   (`flow.SIGNUP_LINK_SECONDS`), and carries who signed in, the address and
+   the form as it was sent. The mail names the provider account that asked
+   ("signed in with ORCID as 0000-0002-1825-0097").
+2. Following it confirms the address and sends the person to the provider
+   once more.
+3. Only when the same provider account comes back, within a quarter of an
+   hour, is the account opened: active, with `email_verified=True` on the
+   signal, linked to the provider account, and signed in.
+
+So no account ever holds an address nobody confirmed together with a
+provider account someone else controls. Someone who types another person's
+address gets nothing linked to it, and the holder who follows the link
+signs in with their own provider account, which is not the one that asked,
+and opens nothing. A mail scanner that opens the link opens nothing either.
+
 ### Nothing tells a stranger which accounts exist
 
 | Someone | What they read |
 |---|---|
-| Types an address nobody has | "We sent a link to that address", and the confirmation goes there |
-| Types an address an account has | The same words. No account is opened, nothing is linked, and the holder gets a mail saying someone tried, and how to connect the provider if it was them |
+| Types an address nobody has | "We sent a link to that address", and the link goes there |
+| Types an address an account has | The same words. Nothing is opened or linked, and the holder gets a mail saying someone tried, and how to connect the provider if it was them |
+| Signs in again with the same provider account | The last step again, whichever address they typed, since nothing was opened or linked either way |
 | Signs in in a closed product | The same refusal whoever they are, naming no account and no address |
 
-The first two need a product that confirms addresses: without one a typed
+The first three need a product that confirms addresses: without one a typed
 address opens the account at once, so the address that is taken gets "We
 could not open an account with these details" instead, as signup's own form
-would tell it. The holder's mail goes through the product's `MailService`
-when it has one.
+would tell it. The mails go through the product's `MailService`.
 
 ## Closed products
 
@@ -137,6 +159,11 @@ PROVIDER = OAuthProvider(
 def init_feature(app):
     register_oauth_provider(app, PROVIDER)
 ```
+
+What a product may want to change (the base URL of a sandbox, the scope)
+belongs in the provider feature's settings, read when it builds its
+`OAuthProvider`: orcid has `ORCID_BASE_URL` and `ORCID_SCOPE`, github
+`GITHUB_SCOPE`.
 
 Its routes mount the flow on its own addresses, the callback being the one
 registered with the provider:
@@ -231,13 +258,17 @@ revision to it:
   nobody, and go.
 
 The downgrade puts `email` back with what `provider_email_verified` held and
-drops the constraint. The orcid and github features fold their old tables
+drops the constraint. The addresses the upgrade dropped do not come back:
+nothing read them, and they are the copy this revision removes. A database
+that may have to go back with them keeps a copy of
+`external_identity(id, email)` from before the upgrade. The orcid and github features fold their old tables
 into this one with migrations of their own (`orcid0002`, `github0002`).
 
 ## Translations
 
-Every message of the flow, the last step of a new account, the login hint
-and the closed registration message ship with a Spanish catalog.
+Every message of the flow, the last step of a new account, the mails it
+sends, the login hint and the closed registration message ship with a
+Spanish catalog.
 
 ## Use it in a product
 

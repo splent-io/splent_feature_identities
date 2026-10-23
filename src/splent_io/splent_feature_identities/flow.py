@@ -25,20 +25,33 @@ finish() reads who signed in from the provider and then
   person to /account/complete-signup (routes.py), where the account is
   opened once they have checked the details the provider gave.
 
+An address the provider verified opens the account there and then. One the
+person typed opens nothing yet when the product confirms addresses: a link
+goes to it (SIGNUP_LINK_SECONDS), and the account is opened when the person
+follows it and signs in with the same provider account once more. So no
+account ever holds an address nobody confirmed together with a provider
+account somebody else controls, and a second sign-in answers the same
+whether the address had an account or not.
+
 What the round trip needs between the two requests lives in the session
-under ROUND_TRIP, and a new account waiting for its details under PENDING
-for PENDING_SECONDS.
+under ROUND_TRIP, a new account waiting for its details under PENDING for
+PENDING_SECONDS, and an address confirmed through the link under CONFIRMED,
+for as long, until the provider says who is back.
 """
 
+import dataclasses
 import time
 
 from flask import current_app, flash, redirect, request, session, url_for
 from flask_babel import gettext as _
 from flask_login import current_user, login_user
+from itsdangerous import BadData, URLSafeTimedSerializer
+from werkzeug.datastructures import MultiDict
 from werkzeug.exceptions import NotFound
 
 from splent_io.splent_feature_auth.routes import landing_url, safe_next_url
 from splent_io.splent_feature_auth.services import email_confirmation_installed
+from splent_io.splent_feature_identities.forms import complete_signup_form_class
 from splent_io.splent_feature_identities.oauth import (
     ProviderAccount,
     ProviderError,
@@ -46,6 +59,7 @@ from splent_io.splent_feature_identities.oauth import (
     is_configured,
     oauth_client,
     oauth_provider,
+    public_url,
 )
 from splent_io.splent_feature_identities.services import (
     AccountNotOpened,
@@ -61,12 +75,25 @@ ROUND_TRIP = "identities_oauth"
 PENDING = "identities_pending"
 #: How long the details form waits before the sign-in has to start over.
 PENDING_SECONDS = 15 * 60
+#: An address confirmed through the link, waiting for the provider to say
+#: the same person is back.
+CONFIRMED = "identities_confirmed"
+#: How long the link mailed to a typed address works.
+SIGNUP_LINK_SECONDS = 24 * 60 * 60
+#: What the link is signed for, so no other value the app signs passes for one.
+SIGNUP_LINK_SALT = "identities-complete-signup"
+# What the link does not carry of the form the person sent: its plumbing,
+# and the address, which it carries apart.
+_NOT_CARRIED = frozenset({"csrf_token", "submit", "email"})
 
 
-def begin_sign_in(name: str):
-    """Send the visitor to the provider to sign in."""
+def begin_sign_in(name: str, next_url: str | None = None):
+    """Send the visitor to the provider to sign in, and afterwards to
+    ``next_url`` (by default, the request's ``next``)."""
     provider = _provider(name)
-    next_url = safe_next_url(request.args.get("next"))
+    if next_url is None:
+        next_url = request.args.get("next")
+    next_url = safe_next_url(next_url)
     return _to_provider(
         provider, {"mode": "sign_in", "next": next_url}, _login(next_url)
     )
@@ -153,6 +180,8 @@ def finish(name: str):
             )
         return redirect(url_for("profile.edit_profile"))
 
+    # Set by the link mailed to a typed address, for this sign-in only.
+    confirmed = session.pop(CONFIRMED, None)
     identity = service.get_identity(provider.name, account.provider_id)
     user = service.linked_user(provider.name, account.provider_id)
     if user is not None:
@@ -176,6 +205,8 @@ def finish(name: str):
         flash(service.closed_registration_message(provider.label), "danger")
         return redirect(back)
 
+    if _confirms(confirmed, provider, account):
+        return _open_confirmed(provider, account, confirmed, next_url)
     _remember_pending(provider, account, next_url)
     return redirect(url_for("identities.complete_signup"))
 
@@ -218,50 +249,57 @@ def forget_pending() -> None:
 
 
 def open_account(provider, account, form, next_url=None):
-    """Open the account the person finished on /account/complete-signup.
+    """What the person finished on /account/complete-signup leads to.
 
-    An address the provider verified opens it at once and signs in. A typed
-    one is answered the same whether it opened an account (which waits for
-    its confirmation) or belongs to an account already, whose holder is told
-    by mail: "we sent a link to that address". A product that confirms no
-    addresses cannot keep that promise, and says it could not open the
-    account instead.
+    An address the provider verified opens the account at once and signs
+    in. A typed one, when the product confirms addresses, opens nothing:
+    the answer is "we sent a link to that address" whether the address has
+    an account or not, and the link (mail_signup_link) only opens one for a
+    free address, once followed. A product that confirms no addresses opens
+    the account with the typed address at once, and says it could not when
+    the address is taken, as its sign-up form would.
     """
-    service = IdentitiesService()
-    verified = account.email is not None
-    email = account.email if verified else (form.email.data or "").strip()
+    if account.email is None and email_confirmation_installed():
+        return _mail_signup_link(provider, account, form, next_url)
     try:
-        user = service.open_account(provider, account, form)
+        user = IdentitiesService().open_account(provider, account, form)
     except EmailTaken:
         forget_pending()
-        if not verified and email_confirmation_installed():
-            service.warn_address_holder(email, provider)
-            flash(_check_your_mail(email, provider), "info")
-        else:
-            flash(_not_opened(provider), "danger")
+        flash(_not_opened(provider), "danger")
         return redirect(_login(next_url))
     except IdentityTaken:
         forget_pending()
-        flash(
-            _(
-                "That sign-in was already used. Sign in with %(provider)s again.",
-                provider=provider.label,
-            ),
-            "warning",
-        )
+        flash(_already_used(provider), "warning")
         return redirect(_login(next_url))
     except AccountNotOpened:
-        flash(
-            _("Could not open your account. Please try again."),
-            "danger",
-        )
+        flash(_could_not_open(), "danger")
         return redirect(url_for("identities.complete_signup"))
 
     forget_pending()
-    if user.active:
-        return sign_in(user, provider, next_url)
-    flash(_check_your_mail(email, provider), "info")
-    return redirect(_login(next_url))
+    return sign_in(user, provider, next_url)
+
+
+def follow_signup_link(token: str):
+    """The link mailed to a typed address: the address is the person's.
+
+    The account is not opened yet. Whoever follows the link goes to the
+    provider to sign in once more, and only when it is the provider account
+    that asked for the link does finish() open the account. Someone who has
+    the link without that provider account (the holder of an address
+    someone else typed, a mail scanner) opens nothing.
+    """
+    data = _read_signup_link(token)
+    provider = oauth_provider(data["provider"]) if data else None
+    if provider is None:
+        flash(
+            _("That link has expired or is not valid. Sign in again to start over."),
+            "warning",
+        )
+        return redirect(url_for("auth.login"))
+    if current_user.is_authenticated:
+        return redirect(landing_url())
+    session[CONFIRMED] = {**data, "at": time.time()}
+    return begin_sign_in(provider.name, data.get("next"))
 
 
 def _provider(name: str):
@@ -297,6 +335,104 @@ def _to_provider(provider, state: dict, back: str):
         return redirect(back)
 
 
+def _mail_signup_link(provider, account, form, next_url):
+    email = (form.email.data or "").strip()
+    forget_pending()
+    service = IdentitiesService()
+    if service.get_identity(provider.name, account.provider_id) is not None:
+        flash(_already_used(provider), "warning")
+        return redirect(_login(next_url))
+    link = public_url(
+        "identities.confirm_signup",
+        token=_signup_link_token(provider, account, email, next_url),
+    )
+    service.mail_signup_link(
+        email, provider, account, link, hours=SIGNUP_LINK_SECONDS // 3600
+    )
+    flash(_check_your_mail(email, provider), "info")
+    return redirect(_login(next_url))
+
+
+def _signup_link_token(provider, account, email, next_url) -> str:
+    """The signed token of the link: who signed in, the address, and the
+    form the person sent, as sent, so following the link opens the account
+    with what they checked."""
+    fields = [
+        [name, value]
+        for name, value in request.form.items(multi=True)
+        if name not in _NOT_CARRIED
+    ]
+    return _serializer().dumps(
+        {
+            "provider": provider.name,
+            "provider_id": account.provider_id,
+            "email": email,
+            "form": fields,
+            "next": next_url,
+        }
+    )
+
+
+def _read_signup_link(token: str) -> dict | None:
+    try:
+        data = _serializer().loads(token, max_age=SIGNUP_LINK_SECONDS)
+    except BadData:
+        # Expired, tampered with, or not a link of ours.
+        return None
+    if not isinstance(data, dict) or not all(
+        isinstance(data.get(key), str) for key in ("provider", "provider_id", "email")
+    ):
+        return None
+    return data
+
+
+def _serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(
+        current_app.config["SECRET_KEY"], salt=SIGNUP_LINK_SALT
+    )
+
+
+def _confirms(confirmed, provider, account) -> bool:
+    """Whether the address confirmed through the link belongs to this
+    sign-in: the same provider account, back in time."""
+    return (
+        isinstance(confirmed, dict)
+        and confirmed.get("provider") == provider.name
+        and confirmed.get("provider_id") == account.provider_id
+        and time.time() - confirmed.get("at", 0) <= PENDING_SECONDS
+    )
+
+
+def _open_confirmed(provider, account, confirmed, next_url):
+    """Open the account whose address the person confirmed, now that the
+    provider says the same person is back, and sign in."""
+    form = complete_signup_form_class()(
+        formdata=MultiDict([*confirmed.get("form", []), ("email", confirmed["email"])]),
+        meta={"csrf": False},
+    )
+    if not form.validate():
+        # What they sent then no longer passes (a field became required
+        # since): they start over.
+        flash(_could_not_open(), "danger")
+        return redirect(_login(next_url))
+    try:
+        # The address is the one the link went to, whatever the provider
+        # says now.
+        user = IdentitiesService().open_account(
+            provider, dataclasses.replace(account, email=None), form, confirmed=True
+        )
+    except EmailTaken:
+        flash(_not_opened(provider), "danger")
+        return redirect(_login(next_url))
+    except IdentityTaken:
+        flash(_already_used(provider), "warning")
+        return redirect(_login(next_url))
+    except AccountNotOpened:
+        flash(_could_not_open(), "danger")
+        return redirect(_login(next_url))
+    return sign_in(user, provider, next_url)
+
+
 def _remember_pending(provider, account, next_url) -> None:
     session[PENDING] = {
         "provider": provider.name,
@@ -330,6 +466,17 @@ def _check_your_mail(email: str, provider) -> str:
         email=email,
         provider=provider.label,
     )
+
+
+def _already_used(provider) -> str:
+    return _(
+        "That sign-in was already used. Sign in with %(provider)s again.",
+        provider=provider.label,
+    )
+
+
+def _could_not_open() -> str:
+    return _("Could not open your account. Please try again.")
 
 
 def _not_opened(provider) -> str:

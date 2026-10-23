@@ -138,7 +138,7 @@ def test_the_address_of_a_verified_sign_in_cannot_be_swapped(
     assert _account_of(test_client, "other@example.com") is None
 
 
-def test_a_typed_address_waits_for_its_confirmation(
+def test_a_typed_address_opens_nothing_until_its_link_is_followed(
     test_client, fake_oauth, mailbox, confirming
 ):
     _waiting(test_client)
@@ -148,40 +148,47 @@ def test_a_typed_address_waits_for_its_confirmation(
     )
 
     assert response.location.endswith("/login")
-    user = _account_of(test_client, EMAIL)
-    assert user is not None and user.active is False
+    assert _account_of(test_client, EMAIL) is None
     assert _signed_in(test_client) is None
-    # confirmemail heard user-registered and sent its link.
-    assert mailbox.to(EMAIL)
+    with test_client.application.app_context():
+        assert IdentitiesService().get_identity("acme", "acme-1") is None
+    # identities' link, which names the provider account that asked for it.
+    [(to, subject, body)] = mailbox
+    assert to == EMAIL
+    assert subject == "Confirm your address to open your account"
+    assert "signed in with Acme ID as ada" in body
+    assert "/account/complete-signup/" in body
     assert any("We sent a link to ada@example.com" in m for m in _flashes(test_client))
+    with test_client.session_transaction() as sess:
+        assert flow.PENDING not in sess
 
 
 def test_a_typed_address_with_an_account_is_answered_the_same(
     test_client, fake_oauth, mailbox, confirming
 ):
     """Whoever types an address learns nothing about it: the answer is the
-    one a new account gets, and the holder is told by mail instead."""
-    # Ada opens her account with her address.
+    one a free address gets, and the holder is told by mail instead."""
+    # Eve types an address nobody has yet.
     _waiting(test_client)
-    test_client.post(PAGE, data={"email": EMAIL, "name": "Ada", "surname": "L"})
-    opened = _flashes(test_client)
+    test_client.post(PAGE, data={"email": EMAIL, "name": "Eve", "surname": "X"})
+    free = _flashes(test_client)
     mailbox.clear()
     with test_client.session_transaction() as sess:
         sess.pop("_flashes", None)
 
-    # Eve signs in with an acme account of her own and types Ada's address.
+    # Ada opens her account, and Eve types her address again.
+    with test_client.application.app_context():
+        UserRepository().create(email=EMAIL, password=PASSWORD, active=True)
     _waiting(test_client)
-    with test_client.session_transaction() as sess:
-        sess[flow.PENDING]["provider_id"] = "acme-2"
     response = test_client.post(
         PAGE, data={"email": EMAIL, "name": "Eve", "surname": "X"}
     )
 
     assert response.location.endswith("/login")
-    assert _flashes(test_client) == opened
+    assert _flashes(test_client) == free
     with test_client.application.app_context():
         assert UserRepository().count() == 1
-        assert IdentitiesService().get_identity("acme", "acme-2") is None
+        assert IdentitiesService().get_identity("acme", "acme-1") is None
     [(to, subject, body)] = mailbox
     assert to == EMAIL
     assert "Someone tried to open an account" in subject

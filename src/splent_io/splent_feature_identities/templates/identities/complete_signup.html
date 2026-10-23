@@ -38,7 +38,7 @@
                     {% if field.short_name == 'email' %}
                         {{ field(class="form-control" ~ (" is-invalid" if field.errors else ""), placeholder=_('Your email address'), autocomplete='email') }}
                         {% if confirms %}
-                            <p class="form-text text-muted small">{{ _('%(provider)s does not share a verified address, so we will send a link to this one to confirm it.', provider=provider.label) }}</p>
+                            <p class="form-text text-muted small">{{ _('%(provider)s does not share a verified address, so we will send a link to this one. Your account is opened when you follow it.', provider=provider.label) }}</p>
                         {% endif %}
                     {% else %}
                         {{ field(class="form-control" ~ (" is-invalid" if field.errors else "")) }}

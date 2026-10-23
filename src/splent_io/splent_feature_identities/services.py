@@ -162,7 +162,7 @@ class IdentitiesService(BaseService):
             )
         return None
 
-    def open_account(self, provider, account, form) -> User:
+    def open_account(self, provider, account, form, confirmed=False) -> User:
         """Open an account for someone ``provider`` vouches for, linked to it.
 
         ``form`` is the one the person finished opening it with (forms.py):
@@ -172,17 +172,20 @@ class IdentitiesService(BaseService):
         heard: the profile, a confirmation feature, a search index. The
         signal also carries ``provider`` and ``email_verified``.
 
-        An address the provider verified opens the account at once. One the
-        person typed is not verified, and auth decides: when the product
-        confirms addresses the account waits, inactive, for the link the
-        confirmation feature sends.
+        An address the provider verified opens the account at once, and so
+        does a typed one the person ``confirmed`` through the link the flow
+        mails (flow.follow_signup_link). Any other typed address is not
+        verified, and auth decides whether the account waits for it: the
+        flow only gets here with one in a product that confirms no
+        addresses.
 
         Raises EmailTaken when another account has the address, IdentityTaken
         when the provider account was linked meanwhile, and AccountNotOpened
         when the account could not be opened. Nothing is left behind.
         """
-        verified = account.email is not None
-        email = account.email if verified else (form.email.data or "").strip()
+        by_provider = account.email is not None
+        verified = by_provider or confirmed
+        email = account.email if by_provider else (form.email.data or "").strip()
         if not email or not authentication_service.is_email_available(email):
             raise EmailTaken()
         if self.get_identity(provider.name, account.provider_id) is not None:
@@ -226,13 +229,42 @@ class IdentitiesService(BaseService):
                 provider.name,
                 account.provider_id,
                 provider_username=account.username,
-                provider_email_verified=email if verified else None,
+                # The provider's proof only: an address confirmed through
+                # the link was verified here, not by the provider.
+                provider_email_verified=email if by_provider else None,
             )
         except IntegrityError as exc:
             self.repository.session.rollback()
             _discard(user)
             raise IdentityTaken() from exc
         return user
+
+    def mail_signup_link(self, email: str, provider, account, link: str, hours: int):
+        """Mail the link that opens an account with a typed address.
+
+        Only to an address without an account. The holder of one that has
+        an account is told someone tried instead (warn_address_holder), and
+        the person who typed it reads the same answer either way. The mail
+        names the provider account that asked, so whoever did not ask knows
+        it was not them. Returns whether a mail went.
+        """
+        if not authentication_service.is_email_available(email):
+            return self.warn_address_holder(email, provider)
+        subject = _("Confirm your address to open your account")
+        body = _(
+            "Someone signed in with %(provider)s as %(account)s and asked to "
+            "open an account here with this address.\n\n"
+            "If it was you, follow this link to confirm the address. You sign "
+            "in with %(provider)s once more and your account is open:\n\n"
+            "%(link)s\n\n"
+            "The link works for %(hours)s hours. If it was not you, ignore "
+            "this message: no account is opened without it.",
+            provider=provider.label,
+            account=account.username or account.provider_id,
+            link=link,
+            hours=hours,
+        )
+        return _mail(email, subject, body, provider)
 
     def warn_address_holder(self, email: str, provider) -> bool:
         """Tell the holder of ``email`` that someone tried to open an account
@@ -244,13 +276,6 @@ class IdentitiesService(BaseService):
         about it instead, and how to connect the provider if it was them.
         Sent through the product's MailService. Returns whether it went.
         """
-        if "MailService" not in get_all_services(current_app):
-            current_app.logger.info(
-                "No MailService, so the holder of an address used to sign in "
-                "with %s was not told",
-                provider.name,
-            )
-            return False
         subject = _("Someone tried to open an account with your address")
         body = _(
             "Someone tried to open an account with this address by signing in "
@@ -260,14 +285,7 @@ class IdentitiesService(BaseService):
             "your profile. If it was not, you do not need to do anything.",
             provider=provider.label,
         )
-        try:
-            return bool(service_proxy("MailService").send(email, subject, body))
-        except Exception:
-            current_app.logger.exception(
-                "Could not tell the holder of an address about a %s sign-in",
-                provider.name,
-            )
-            return False
+        return _mail(email, subject, body, provider)
 
     def disconnect(self, user, provider: str, provider_id) -> bool:
         """Unlink one of the user's own identities. False if it is not theirs."""
@@ -339,6 +357,25 @@ class IdentitiesService(BaseService):
             "This account signs in with %(providers)s. Continue with it below.",
             providers=f" {_('or')} ".join(providers),
         )
+
+
+def _mail(email: str, subject: str, body: str, provider) -> bool:
+    """Send a mail of the flow through the product's MailService. Whoever
+    waits for it is answered all the same, so a mail that cannot go is
+    only logged."""
+    if "MailService" not in get_all_services(current_app):
+        current_app.logger.warning(
+            "No MailService, so a mail about a %s sign-in was not sent",
+            provider.name,
+        )
+        return False
+    try:
+        return bool(service_proxy("MailService").send(email, subject, body))
+    except Exception:
+        current_app.logger.exception(
+            "Could not send a mail about a %s sign-in", provider.name
+        )
+        return False
 
 
 def _label(provider: str) -> str:

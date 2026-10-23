@@ -76,3 +76,15 @@ def complete_signup():
         account=account,
         confirms=email_confirmation_installed(),
     )
+
+
+@identities_bp.route("/account/complete-signup/<token>", methods=["GET"])
+def confirm_signup(token):
+    """The link mailed to an address typed on the last step.
+
+    Following it confirms the address. The account is opened once the
+    person signs in with the same provider account again, where the link
+    leads (flow.follow_signup_link). A product that closed meanwhile says
+    so there, as for any sign-in that would open an account.
+    """
+    return flow.follow_signup_link(token)

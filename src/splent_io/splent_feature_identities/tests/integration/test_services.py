@@ -283,6 +283,29 @@ def test_a_typed_address_opens_an_account_that_is_not_verified(
     )
 
 
+def test_a_typed_address_confirmed_through_the_link_opens_an_active_account(
+    clean_database, fake_oauth, heard, mailbox
+):
+    account = ProviderAccount(provider_id="acme-1", username="ada")
+
+    user = IdentitiesService().open_account(
+        fake_oauth.provider,
+        account,
+        _Form(email=EMAIL, name="Ada", surname="L"),
+        confirmed=True,
+    )
+
+    assert user.active is True
+    assert heard[0]["email_verified"] is True
+    # The provider verified nothing, so it keeps no proof.
+    assert (
+        IdentitiesService()
+        .identity_of(user.id, fake_oauth.provider.name)
+        .provider_email_verified
+        is None
+    )
+
+
 def test_the_new_accounts_profile_gets_the_fields_of_the_form(
     clean_database, fake_oauth, mailbox
 ):
@@ -338,6 +361,41 @@ def test_the_holder_of_an_address_is_told_someone_used_it(
     assert to == EMAIL
     assert "Someone tried to open an account" in subject
     assert fake_oauth.provider.label in body
+
+
+def test_the_signup_link_goes_to_an_address_without_an_account(
+    test_app, clean_database, fake_oauth, mailbox
+):
+    account = ProviderAccount(provider_id="acme-1", username="ada")
+
+    with test_app.test_request_context():
+        sent = IdentitiesService().mail_signup_link(
+            EMAIL, fake_oauth.provider, account, "https://hub.example/x", hours=24
+        )
+
+    assert sent is True
+    [(to, subject, body)] = mailbox
+    assert to == EMAIL
+    assert subject == "Confirm your address to open your account"
+    assert "https://hub.example/x" in body
+    assert f"signed in with {fake_oauth.provider.label} as ada" in body
+    assert "24 hours" in body
+
+
+def test_an_address_with_an_account_gets_no_link_but_the_warning(
+    test_app, clean_database, fake_oauth, mailbox
+):
+    _user()
+    account = ProviderAccount(provider_id="acme-1", username="eve")
+
+    with test_app.test_request_context():
+        IdentitiesService().mail_signup_link(
+            EMAIL, fake_oauth.provider, account, "https://hub.example/x", hours=24
+        )
+
+    [(to, subject, body)] = mailbox
+    assert "Someone tried to open an account" in subject
+    assert "https://hub.example/x" not in body
 
 
 def test_without_a_mail_service_the_holder_is_not_told(

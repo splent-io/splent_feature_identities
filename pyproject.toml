@@ -33,11 +33,11 @@ cli_version = "1.25.1"
 # and provides.routes_manual (routes built from configuration at
 # registration time, which have no literal path to find in source).
 [tool.splent.contract]
-description = "Sign-in provider accounts (ORCID, GitHub…) linked to users, with the identities page, disconnecting, the shared OAuth registry, the rule that keeps a product without signup closed, and an optional hint on the login page"
+description = "Sign-in provider accounts (ORCID, GitHub…) linked to users, and the one OAuth flow every provider registers on (register_oauth_provider): sign-in, connect, and new accounts through /account/complete-signup, a typed address opening one only through a mailed link. With the identities page, disconnecting, the rule that keeps a product without signup closed, and an optional hint on the login page"
 archetype = "full"
 
 [tool.splent.contract.provides]
-routes     = ["/account/complete-signup", "/account/disconnect/<provider>/<provider_id>", "/account/identities"]
+routes     = ["/account/complete-signup", "/account/complete-signup/<token>", "/account/disconnect/<provider>/<provider_id>", "/account/identities"]
 blueprints = ["identities_bp"]
 models     = ["ExternalIdentity"]
 commands   = []
