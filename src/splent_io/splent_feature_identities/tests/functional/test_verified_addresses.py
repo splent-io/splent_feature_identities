@@ -117,3 +117,17 @@ def test_an_account_that_goes_takes_its_identities(
         AuthenticationService().delete_account(db.session.get(User, user_id))
 
         assert ExternalIdentity.query.filter_by(user_id=user_id).count() == 0
+
+
+def test_the_login_hint_finds_the_account_as_the_login_does(
+    test_client, test_app, fake_oauth, mailbox
+):
+    """By the canonical address: case folds, an accent is another address."""
+    from splent_io.splent_feature_identities.services import IdentitiesService
+
+    _waiting(test_client, email=EMAIL)
+    test_client.post(PAGE, data={"name": "Ada", "surname": "Lovelace"})
+    with test_app.app_context():
+        service = IdentitiesService()
+        assert service.sign_in_providers("ADA@example.com") == ["Acme ID"]
+        assert service.sign_in_providers("áda@example.com") == []

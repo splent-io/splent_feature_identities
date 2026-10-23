@@ -336,7 +336,7 @@ class IdentitiesService(BaseService):
         """
         if not email:
             return []
-        user = User.query.filter_by(email=email.strip()).first()
+        user = _account_with(email)
         if not user:
             return []
         return sorted(
@@ -376,6 +376,18 @@ def _mail(email: str, subject: str, body: str, provider) -> bool:
             "Could not send a mail about a %s sign-in", provider.name
         )
         return False
+
+
+def _account_with(email: str):
+    """The account the address belongs to, compared the way auth's login
+    compares it: by the canonical address from auth 1.22 (so an accented
+    look-alike finds nothing), under the column's collation before it."""
+    from splent_io.splent_feature_auth.repositories import UserRepository
+
+    repo = UserRepository()
+    if hasattr(repo, "find_by_email"):
+        return repo.find_by_email(email)
+    return User.query.filter_by(email=email.strip()).first()
 
 
 def _label(provider: str) -> str:
