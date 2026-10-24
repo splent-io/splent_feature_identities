@@ -11,6 +11,14 @@ from splent_io.splent_feature_identities.oauth import (
     register_oauth_provider,
 )
 
+# A sign-in through a provider opens an account only where the product
+# installs signup (IdentitiesService.registration_is_open), and identities
+# does not require it: a product without signup is closed. Most of the
+# flow's tests open one, so they run with signup, and the neutral app of
+# the release gate holds it because the tests import it. The tests of a
+# closed product take its blueprint out.
+from splent_io.splent_feature_signup import signup_bp  # noqa: F401
+
 #: The provider the tests sign in with. No feature registers it, so the
 #: tests do not depend on which provider features the product installs.
 FAKE = "acme"
