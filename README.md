@@ -282,6 +282,16 @@ that may have to go back with them keeps a copy of
 `external_identity(id, email)` from before the upgrade. The orcid and github features fold their old tables
 into this one with migrations of their own (`orcid0002`, `github0002`).
 
+`identities0003_exact_ids` puts `provider` and `provider_id`, which say who
+a provider account is, under `utf8mb4_bin` (DM-15). Under the table's
+collation, which ignores case and accents, the keys took two provider
+accounts whose ids differ only in case for one and a lookup by id found the
+other; now an id compares as the provider gave it, the way auth compares
+addresses. The downgrade puts the table's collation back, and stops, naming
+the identities, when two of them would be one row of either key under it.
+A migration that writes identities with SQL writes the ids already
+normalised (an ORCID iD with its capital `X`), since nothing folds them.
+
 ## Translations
 
 Every message of the flow, the last step of a new account, the mails it
