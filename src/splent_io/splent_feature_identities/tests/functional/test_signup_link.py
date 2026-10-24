@@ -1,8 +1,9 @@
 """The link mailed to an address typed on the last step of a new account.
 
-Sending the last step mails it (test_complete_signup.py). Following it
-confirms the address and goes to the provider once more, and only the same
-provider account, back at the callback, opens the account. The provider is
+Sending the last step mails it (test_complete_signup.py). Opening it shows a
+button; pressing it confirms the address and goes to the provider once
+more, and only the same provider account, back at the callback, opens the
+account. The provider is
 acme (conftest.py), which has no callback route of its own, so the callback
 runs inside a request carrying the session the link left, as acme's route
 would run it.
@@ -101,12 +102,31 @@ def _account_of(test_app, email):
         )
 
 
+def test_opening_the_link_shows_a_button_and_starts_nothing(
+    test_client, test_app, fake_oauth, mailbox
+):
+    """A mail scanner that opens every link confirms nothing."""
+    _send_last_step(test_client)
+
+    page = test_client.get(_link(mailbox))
+
+    assert page.status_code == 200
+    assert b"data-confirm-signup" in page.data
+    with test_client.session_transaction() as sess:
+        assert flow.CONFIRMED not in sess
+        assert flow.ROUND_TRIP not in sess
+    # The token is in the address: it goes nowhere else.
+    assert page.headers["Referrer-Policy"] == "no-referrer"
+    assert "no-store" in page.headers["Cache-Control"]
+    assert "script-src 'self'" in page.headers.getlist("Content-Security-Policy")[-1]
+
+
 def test_following_the_link_goes_to_the_provider_once_more(
     test_client, test_app, fake_oauth, mailbox
 ):
     _send_last_step(test_client)
 
-    response = test_client.get(_link(mailbox))
+    response = test_client.post(_link(mailbox))
 
     assert response.status_code == 302
     assert response.location == "https://acme.example/authorize"
@@ -122,7 +142,7 @@ def test_the_same_provider_account_back_opens_the_account_and_signs_in(
     test_client, test_app, fake_oauth, mailbox, heard
 ):
     _send_last_step(test_client)
-    test_client.get(_link(mailbox))
+    test_client.post(_link(mailbox))
 
     response, signed_in, left = _back_at_the_callback(test_client, test_app)
 
@@ -149,7 +169,7 @@ def test_another_provider_account_back_opens_nothing(
     """The holder of an address someone else typed follows the link, and
     signs in with an acme account of their own."""
     _send_last_step(test_client)
-    test_client.get(_link(mailbox))
+    test_client.post(_link(mailbox))
     fake_oauth.account = ProviderAccount(provider_id="acme-2", username="grace")
 
     response, signed_in, left = _back_at_the_callback(test_client, test_app)
@@ -183,7 +203,7 @@ def test_an_address_taken_meanwhile_opens_nothing(
     test_client, test_app, fake_oauth, mailbox
 ):
     _send_last_step(test_client)
-    test_client.get(_link(mailbox))
+    test_client.post(_link(mailbox))
     with test_app.app_context():
         UserRepository().create(email=EMAIL, password=PASSWORD, active=True)
 
@@ -202,8 +222,10 @@ def test_a_link_that_was_tampered_with_opens_nothing(
     _send_last_step(test_client)
     path = _link(mailbox)
 
-    response = test_client.get(path[:-3] + "xyz")
+    opened = test_client.get(path[:-3] + "xyz")
+    response = test_client.post(path[:-3] + "xyz")
 
+    assert opened.location.endswith("/login")
     assert response.location.endswith("/login")
     assert (
         "That link has expired or is not valid. Sign in again to start over."
@@ -238,7 +260,7 @@ def test_a_link_back_too_late_at_the_provider_opens_nothing(
     test_client, test_app, fake_oauth, mailbox
 ):
     _send_last_step(test_client)
-    test_client.get(_link(mailbox))
+    test_client.post(_link(mailbox))
     with test_client.session_transaction() as sess:
         sess[flow.CONFIRMED]["at"] = time.time() - flow.PENDING_SECONDS - 1
 

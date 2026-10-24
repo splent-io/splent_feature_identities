@@ -37,18 +37,18 @@ description = "Sign-in provider accounts (ORCID, GitHub…) linked to users, and
 archetype = "full"
 
 [tool.splent.contract.provides]
-routes     = ["/account/complete-signup", "/account/complete-signup/<token>", "/account/disconnect/<provider>/<provider_id>", "/account/identities"]
+routes     = ["/account/complete-signup", "/account/complete-signup/<token>", "/account/disconnect/<provider>/<provider_id>", "/account/identities", "/account/reauthenticate/<provider>"]
 blueprints = ["identities_bp"]
 models     = ["ExternalIdentity"]
 commands   = []
-hooks      = ["auth.login.error_hint", "layout.scripts"]
+hooks      = ["auth.login.error_hint", "auth.reauthenticate.methods", "layout.scripts"]
 services   = ["IdentitiesService"]
-signals    = ["identity-disconnected"]
+signals    = ["identity-disconnected", "identity-linked"]
 translations = ["es"]
 docker     = []
 
 [tool.splent.contract.requires]
-features = ["auth", "profile"]
+features = ["auth>=1.23.0", "profile"]
 features_manual = ["profile"]
 features_optional = ["mail", "signup"]
 env_vars = ["EXTERNAL_LOGIN_PASSWORD_HINT", "OAUTH_REDIRECT_BASE_URL", "OAUTH_TIMEOUT"]
@@ -56,9 +56,9 @@ signals  = []
 
 [tool.splent.contract.extensible]
 services  = ["IdentitiesService"]
-templates = ["hooks/disconnect_modal.html", "hooks/login_password_hint.html", "identities/complete_signup.html", "identities/identities.html"]
+templates = ["hooks/disconnect_modal.html", "hooks/login_password_hint.html", "hooks/reauthenticate_providers.html", "identities/complete_signup.html", "identities/confirm_signup.html", "identities/identities.html"]
 models    = ["ExternalIdentity"]
-hooks     = ["auth.login.error_hint", "layout.scripts"]
+hooks     = ["auth.login.error_hint", "auth.reauthenticate.methods", "layout.scripts"]
 routes    = true
 
 # ── Configuration ─────────────────────────────────────────────────────────────

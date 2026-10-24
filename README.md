@@ -29,15 +29,27 @@ behave the same way.
 | A provider account signs in to the account it is linked to, and only when that account is active | `linked_user(provider, provider_id)`, then `flow.sign_in`, which checks `active` and `login_user` |
 | A sign-in never joins an existing account because an email matches, since nothing proves the person owns the account here | An address another account has opens nothing (`EmailTaken`) |
 | Linking happens from inside the account, through the provider's connect link | `link(user, provider, account)`, only for the account that started the connect |
+| Linking needs a recent sign-in, since it gives the account a new way in | `flow.begin_connect` sends a sign-in older than auth's `AUTH_REAUTH_SECONDS` to `/account/reauthenticate` first, and comes back |
+| Linking and unlinking wait until the address is confirmed, for an account carried over from an older site | auth's `User.may_act_sensitively()`; the connect and the disconnect send such an account to confirm its address |
+| The owner hears of every link and unlink | A mail to the account's address, and the signals `identity-linked` and `identity-disconnected` |
+| The last way an account signs in is never unlinked | `keeps_a_way_in(user, provider)`; `disconnect` raises `LastWayIn` for an account without a password of its own (auth's `has_usable_password`) and no other provider, and the page offers "Set a password" first |
 | An account links one account of each provider, and a provider account is linked to one account | `UNIQUE(user_id, provider)` and `UNIQUE(provider, provider_id)` |
 | A new account is opened by auth's `create_user`, so every listener of `user-registered` hears of it | `open_account(provider, account, form, confirmed=False)` |
 | An address the person types is not verified until its holder says so | Where the product confirms addresses, nothing is opened until the link mailed to it is followed and the same provider account signs in again (below) |
 | Disconnecting is for the owner only | `disconnect(user, provider, provider_id)` returns False for someone else's |
 | A sign-in opens a new account only when the product installs signup | `registration_is_open()`, and `closed_registration_message(provider)` for the refusal |
 
-After a disconnect it sends `identity-disconnected` with `user`, `provider`
-and `provider_id`. The provider features keep nothing of their own, so the
-disconnect alone is enough for them.
+After a link it sends `identity-linked`, and after a disconnect
+`identity-disconnected`, both with `user`, `provider` and `provider_id`. An
+account opened through a provider is announced by auth's `user-registered`
+instead. The provider features keep nothing of their own, so the disconnect
+alone is enough for them.
+
+auth's `/account/reauthenticate` offers a button for each provider the
+account is connected to (its `auth.reauthenticate.methods` slot): it posts
+to `/account/reauthenticate/<provider>`, the person signs in with that
+provider again, and only the provider account linked to theirs proves who
+they are. An account a provider opened has no other way to.
 
 ## Opening an account through a provider
 
@@ -55,9 +67,12 @@ long for its column is fixed there instead of failing in the database.
 
 The account is opened by `AuthenticationService.create_user`, through the
 locator, with the form's fields on the `user-registered` signal (as the
-sign-up does) plus `provider` and `email_verified`. Its password is random
-and nobody knows it: the owner signs in through the provider, and sets one
-with the reset if they want.
+sign-up does) plus `provider` and `email_verified`. auth records the
+provider as its `account_origin`, and as its `email_verified_via` when the
+provider verified the address (`signup_link` for one confirmed through the
+link below). Its password is random, nobody knows it and auth keeps it
+unusable (`usable_password=False`): the owner signs in through the provider,
+and sets one on My account, or with the reset, if they want.
 
 ### A typed address opens the account through a link
 
@@ -69,8 +84,11 @@ as in uvlhub), a typed address opens nothing when the last step is sent:
    (`flow.SIGNUP_LINK_SECONDS`), and carries who signed in, the address and
    the form as it was sent. The mail names the provider account that asked
    ("signed in with ORCID as 0000-0002-1825-0097").
-2. Following it confirms the address and sends the person to the provider
-   once more.
+2. Following it shows a page with a button and does nothing else, so a mail
+   scanner that opens every link confirms nothing. The button (a POST)
+   confirms the address and sends the person to the provider once more.
+   The page sends no Referer, is not cached and runs no script of another
+   site, and neither does the provider's callback.
 3. Only when the same provider account comes back, within a quarter of an
    hour, is the account opened: active, with `email_verified=True` on the
    signal, linked to the provider account, and signed in.

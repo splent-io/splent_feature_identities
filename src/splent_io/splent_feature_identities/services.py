@@ -11,7 +11,10 @@ from splent_io.splent_feature_identities.oauth import oauth_provider
 from splent_io.splent_feature_identities.repositories import (
     ExternalIdentityRepository,
 )
-from splent_io.splent_feature_identities.signals import identity_disconnected
+from splent_io.splent_feature_identities.signals import (
+    identity_disconnected,
+    identity_linked,
+)
 from splent_io.splent_feature_profile.services import (
     UserProfileService,
     profile_values,
@@ -62,6 +65,17 @@ class IdentityTaken(AccountNotOpened):
     sign-in finished twice, from two tabs)."""
 
 
+class LastWayIn(Exception):
+    """Disconnecting the provider account would leave the account with no
+    way to sign in: it has no password of its own and no other provider.
+    It sets a password first (auth's My account)."""
+
+
+#: What email_verified_via says of an address typed on the last step and
+#: confirmed through the link this feature mails (flow.follow_signup_link).
+VERIFIED_BY_SIGNUP_LINK = "signup_link"
+
+
 class IdentitiesService(BaseService):
     """Who signs in with which provider account.
 
@@ -69,7 +83,11 @@ class IdentitiesService(BaseService):
     is linked to, and a sign-in never joins an existing account because an
     email matches (nothing proves the person owns that address). Linking
     happens from inside the account, through the connect flow, and an
-    account links one account of each provider at most.
+    account links one account of each provider at most. Linking and
+    unlinking are for an account that may act sensitively (auth's
+    User.may_act_sensitively: one carried over unconfirmed confirms its
+    address first), both are mailed to the owner, and the last way an
+    account signs in is never unlinked.
     """
 
     def __init__(self):
@@ -121,8 +139,14 @@ class IdentitiesService(BaseService):
 
         ``provider`` is the OAuthProvider and ``account`` the ProviderAccount
         its callback read. Returns None when it is linked (or already was),
-        and otherwise the message that says why it was not.
+        and otherwise the message that says why it was not. A new link is
+        announced (identity-linked) and mailed to the owner.
         """
+        if not user.may_act_sensitively():
+            return _(
+                "Confirm your email address before connecting %(provider)s.",
+                provider=provider.label,
+            )
         existing = self.get_identity(provider.name, account.provider_id)
         if existing is not None:
             if existing.user_id == user.id:
@@ -160,6 +184,29 @@ class IdentitiesService(BaseService):
                 "Could not connect %(provider)s. Please try again.",
                 provider=provider.label,
             )
+        identity_linked.send(
+            current_app._get_current_object(),
+            user=user,
+            provider=provider.name,
+            provider_id=str(account.provider_id),
+        )
+        self.mail_owner(
+            user,
+            provider,
+            _(
+                "%(provider)s was connected to your account",
+                provider=provider.label,
+            ),
+            _(
+                "The %(provider)s account %(account)s was connected to your "
+                "account here, and signs in to it from now on.\n\n"
+                "If it was you, there is nothing to do. If it was not, sign "
+                "in, disconnect it from your profile, change your password "
+                "and contact the site's team.",
+                provider=provider.label,
+                account=account.username or account.provider_id,
+            ),
+        )
         return None
 
     def open_account(self, provider, account, form, confirmed=False) -> User:
@@ -197,13 +244,20 @@ class IdentitiesService(BaseService):
             if name not in _NOT_PASSED_ON
         }
         create = {"active": True} if verified else {}
+        if verified:
+            create["email_verified_via"] = (
+                provider.name if by_provider else VERIFIED_BY_SIGNUP_LINK
+            )
         try:
             user = authentication_service.create_user(
                 email=email,
-                # Nobody knows it. The owner signs in through the provider,
-                # and sets a password of their own with the reset if they
-                # want one.
+                # Nobody knows it, so auth keeps it unusable: the owner signs
+                # in through the provider, and sets a password of their own
+                # (My account, a reset link) if they want one. Until then the
+                # provider cannot be disconnected (LastWayIn).
                 password=secrets.token_urlsafe(32),
+                usable_password=False,
+                account_origin=provider.name,
                 role="user",
                 **create,
                 **passed_on,
@@ -287,11 +341,34 @@ class IdentitiesService(BaseService):
         )
         return _mail(email, subject, body, provider)
 
+    def keeps_a_way_in(self, user, provider: str, provider_id=None) -> bool:
+        """Whether ``user`` still signs in once its ``provider`` identity
+        (the one with ``provider_id``, when given) is disconnected: with a
+        password of its own, or with another provider account."""
+        if user.has_usable_password:
+            return True
+        return any(
+            identity.provider != provider
+            or (provider_id is not None and identity.provider_id != str(provider_id))
+            for identity in self.repository.get_all_by_user(user.id)
+        )
+
     def disconnect(self, user, provider: str, provider_id) -> bool:
-        """Unlink one of the user's own identities. False if it is not theirs."""
+        """Unlink one of the user's own identities. False if it is not
+        theirs, or if the account may not act sensitively yet (one carried
+        over whose address nobody confirmed). Raises LastWayIn, and unlinks
+        nothing, when it is the account's last way to sign in.
+
+        The unlink is announced (identity-disconnected) and mailed to the
+        owner.
+        """
         identity = self.repository.get_by_provider_id(provider, provider_id)
         if not identity or identity.user_id != user.id:
             return False
+        if not user.may_act_sensitively():
+            return False
+        if not self.keeps_a_way_in(user, provider, provider_id):
+            raise LastWayIn()
         self.repository.delete(identity.id)
         identity_disconnected.send(
             current_app._get_current_object(),
@@ -299,7 +376,29 @@ class IdentitiesService(BaseService):
             provider=provider,
             provider_id=str(provider_id),
         )
+        label = _label(provider)
+        self.mail_owner(
+            user,
+            oauth_provider(provider),
+            _("%(provider)s was disconnected from your account", provider=label),
+            _(
+                "The %(provider)s account %(account)s no longer signs in to "
+                "your account here.\n\n"
+                "If it was you, there is nothing to do. If it was not, sign "
+                "in, change your password and contact the site's team.",
+                provider=label,
+                account=identity.provider_username or identity.provider_id,
+            ),
+        )
         return True
+
+    def mail_owner(self, user, provider, subject: str, body: str) -> bool:
+        """Tell the owner of ``user`` what happened to its sign-in
+        providers, at the address the account has. Nothing for an account
+        without one. Returns whether a mail went."""
+        if not getattr(user, "email", None):
+            return False
+        return _mail(user.email, subject, body, provider)
 
     def registration_is_open(self) -> bool:
         """Whether signing in through a provider may open a new account.
@@ -363,18 +462,16 @@ def _mail(email: str, subject: str, body: str, provider) -> bool:
     """Send a mail of the flow through the product's MailService. Whoever
     waits for it is answered all the same, so a mail that cannot go is
     only logged."""
+    name = getattr(provider, "name", None) or "provider"
     if "MailService" not in get_all_services(current_app):
         current_app.logger.warning(
-            "No MailService, so a mail about a %s sign-in was not sent",
-            provider.name,
+            "No MailService, so a mail about a %s sign-in was not sent", name
         )
         return False
     try:
         return bool(service_proxy("MailService").send(email, subject, body))
     except Exception:
-        current_app.logger.exception(
-            "Could not send a mail about a %s sign-in", provider.name
-        )
+        current_app.logger.exception("Could not send a mail about a %s sign-in", name)
         return False
 
 

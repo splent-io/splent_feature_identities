@@ -1,0 +1,24 @@
+{# The page the link mailed to an address typed on the last step opens.
+   The GET only shows this button, so a mail scanner that opens every link
+   confirms nothing and starts no sign-in. The POST, with its CSRF token,
+   confirms the address and goes to the provider once more. Same shell and
+   markup as the last step. #}
+{% extends shell('login') %}
+
+{% block title %}{{ _('Confirm your address') }}{% if site is defined %} · {{ site.name }}{% endif %}{% endblock %}
+
+{% block content %}
+<div class="container section">
+    <div class="form-page">
+
+        <h1>{{ _('Confirm your address') }}</h1>
+
+        <form method="post" data-confirm-signup>
+            {{ form.hidden_tag() }}
+            <p>{{ _('Press the button to confirm that %(email)s is yours. You then sign in with %(provider)s once more, and your account is open.', email=email, provider=provider.label) }}</p>
+            <button type="submit" class="btn btn-primary">{{ _('Confirm and continue with %(provider)s', provider=provider.label) }}</button>
+        </form>
+
+    </div>
+</div>
+{% endblock %}

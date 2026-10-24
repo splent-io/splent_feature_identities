@@ -16,11 +16,21 @@ provider, so its callback address stays the same whatever the flow does::
     def connect_orcid():
         return begin_connect("orcid")
 
+A connect is for an account that may act sensitively (auth's
+User.may_act_sensitively: one carried over unconfirmed confirms its address
+first) and that signed in a moment ago (auth's reauth): linking gives the
+account a new way in, so a session left open somewhere is not enough.
+begin_reauth, which auth's /account/reauthenticate offers through
+routes.reauthenticate_with, proves who is signed in by signing in with a
+provider the account is linked to.
+
 finish() reads who signed in from the provider and then
 
 - signs in to the account the provider account is linked to, when it is
   active;
 - links it to the account that started a connect;
+- proves who is signed in, for a re-authentication, when it is the
+  provider account linked to the account that started it;
 - or, when it is linked to nobody and the product opens accounts, sends the
   person to /account/complete-signup (routes.py), where the account is
   opened once they have checked the details the provider gave.
@@ -37,20 +47,42 @@ What the round trip needs between the two requests lives in the session
 under ROUND_TRIP, a new account waiting for its details under PENDING for
 PENDING_SECONDS, and an address confirmed through the link under CONFIRMED,
 for as long, until the provider says who is back.
+
+The callback's address carries the provider's code, so every answer of
+finish() goes through auth's keep_token_private: the page it redirects to
+gets no Referer from it.
 """
 
 import dataclasses
 import time
 
-from flask import current_app, flash, redirect, request, session, url_for
+from flask import (
+    current_app,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 from flask_babel import gettext as _
 from flask_login import current_user, login_user
 from itsdangerous import BadData, URLSafeTimedSerializer
 from werkzeug.datastructures import MultiDict
 from werkzeug.exceptions import NotFound
 
+from splent_io.splent_feature_auth.decorators import (
+    confirm_email_first,
+    reauthenticate_first,
+)
+from splent_io.splent_feature_auth.forms import ConfirmForm
+from splent_io.splent_feature_auth.reauth import (
+    mark_authenticated,
+    recently_authenticated,
+)
 from splent_io.splent_feature_auth.routes import landing_url, safe_next_url
 from splent_io.splent_feature_auth.services import email_confirmation_installed
+from splent_io.splent_feature_auth.tokens import keep_token_private
 from splent_io.splent_feature_identities.forms import complete_signup_form_class
 from splent_io.splent_feature_identities.oauth import (
     ProviderAccount,
@@ -100,26 +132,71 @@ def begin_sign_in(name: str, next_url: str | None = None):
 
 
 def begin_connect(name: str):
-    """Send the signed-in user to the provider to link an account of it."""
+    """Send the signed-in user to the provider to link an account of it.
+
+    An account that may not act sensitively yet is sent to confirm its
+    address first, and a sign-in that is not recent to prove who it is
+    again, which comes back here and carries on to the provider.
+    """
     provider = _provider(name)
+    profile = url_for("profile.edit_profile")
+    if not current_user.may_act_sensitively():
+        return confirm_email_first(next_url=profile)
+    if not recently_authenticated():
+        return reauthenticate_first()
     return _to_provider(
         provider,
         {"mode": "connect", "user_id": current_user.id},
-        url_for("profile.edit_profile"),
+        profile,
+    )
+
+
+def begin_reauth(name: str, next_url: str | None = None):
+    """Send the signed-in user to the provider to prove who they are again,
+    and afterwards to ``next_url``. Back at the callback, only the provider
+    account linked to this account proves it."""
+    provider = _provider(name)
+    next_url = safe_next_url(next_url)
+    back = _reauthenticate(next_url)
+    if IdentitiesService().identity_of(current_user.id, provider.name) is None:
+        flash(
+            _(
+                "Your account is not connected to %(provider)s.",
+                provider=provider.label,
+            ),
+            "danger",
+        )
+        return redirect(back)
+    return _to_provider(
+        provider,
+        {"mode": "reauth", "user_id": current_user.id, "next": next_url},
+        back,
     )
 
 
 def finish(name: str):
-    """The provider's callback: sign in, link, or start a new account."""
+    """The provider's callback: sign in, link, prove who is signed in, or
+    start a new account. Whatever it answers sends no Referer, since its
+    address carries the provider's code."""
+    return keep_token_private(_finish(name))
+
+
+def _finish(name: str):
     provider = _provider(name)
     state = session.pop(ROUND_TRIP, None) or {}
     if state.get("provider") != provider.name:
         state = {}
     connect = state.get("mode") == "connect"
+    reauth = state.get("mode") == "reauth"
     next_url = safe_next_url(state.get("next"))
-    back = url_for("profile.edit_profile") if connect else _login(next_url)
+    if connect:
+        back = url_for("profile.edit_profile")
+    elif reauth:
+        back = _reauthenticate(next_url)
+    else:
+        back = _login(next_url)
 
-    if connect and (
+    if (connect or reauth) and (
         not current_user.is_authenticated or current_user.id != state.get("user_id")
     ):
         flash(
@@ -166,7 +243,24 @@ def finish(name: str):
         return redirect(back)
 
     service = IdentitiesService()
+    if reauth:
+        identity = service.get_identity(provider.name, account.provider_id)
+        if identity is None or identity.user_id != current_user.id:
+            flash(
+                _(
+                    "That %(provider)s account is not the one connected to "
+                    "yours. Sign in with that one.",
+                    provider=provider.label,
+                ),
+                "danger",
+            )
+            return redirect(back)
+        mark_authenticated()
+        return redirect(next_url or url_for("auth.my_account"))
+
     if connect:
+        if not current_user.may_act_sensitively():
+            return confirm_email_first(next_url=url_for("profile.edit_profile"))
         error = service.link(current_user, provider, account)
         if error:
             flash(error, "danger")
@@ -279,27 +373,50 @@ def open_account(provider, account, form, next_url=None):
     return sign_in(user, provider, next_url)
 
 
+def show_signup_link(token: str):
+    """The page the link mailed to a typed address opens: a button, and
+    nothing else, so a mail scanner that opens every link confirms nothing
+    and starts no sign-in. The button posts to follow_signup_link."""
+    data = _read_signup_link(token)
+    provider = oauth_provider(data["provider"]) if data else None
+    if provider is None:
+        return _stale_signup_link()
+    if current_user.is_authenticated:
+        return redirect(landing_url())
+    return render_template(
+        "identities/confirm_signup.html",
+        form=ConfirmForm(),
+        provider=provider,
+        email=data["email"],
+    )
+
+
 def follow_signup_link(token: str):
-    """The link mailed to a typed address: the address is the person's.
+    """The button of the link mailed to a typed address: the address is the
+    person's.
 
     The account is not opened yet. Whoever follows the link goes to the
     provider to sign in once more, and only when it is the provider account
     that asked for the link does finish() open the account. Someone who has
     the link without that provider account (the holder of an address
-    someone else typed, a mail scanner) opens nothing.
+    someone else typed) opens nothing.
     """
     data = _read_signup_link(token)
     provider = oauth_provider(data["provider"]) if data else None
     if provider is None:
-        flash(
-            _("That link has expired or is not valid. Sign in again to start over."),
-            "warning",
-        )
-        return redirect(url_for("auth.login"))
+        return _stale_signup_link()
     if current_user.is_authenticated:
         return redirect(landing_url())
     session[CONFIRMED] = {**data, "at": time.time()}
     return begin_sign_in(provider.name, data.get("next"))
+
+
+def _stale_signup_link():
+    flash(
+        _("That link has expired or is not valid. Sign in again to start over."),
+        "warning",
+    )
+    return redirect(url_for("auth.login"))
 
 
 def _provider(name: str):
@@ -447,6 +564,12 @@ def _remember_pending(provider, account, next_url) -> None:
 
 def _login(next_url=None) -> str:
     return url_for("auth.login", next=next_url) if next_url else url_for("auth.login")
+
+
+def _reauthenticate(next_url=None) -> str:
+    if next_url:
+        return url_for("auth.reauthenticate", next=next_url)
+    return url_for("auth.reauthenticate")
 
 
 def _not_active() -> str:

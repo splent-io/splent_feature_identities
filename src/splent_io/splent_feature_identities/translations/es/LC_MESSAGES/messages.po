@@ -275,3 +275,85 @@ msgstr "¿Ya tienes una cuenta?"
 msgid "Log in"
 msgstr "Iniciar sesión"
 
+#, python-format
+msgid "Your account is not connected to %(provider)s."
+msgstr "Tu cuenta no está conectada a %(provider)s."
+
+#, python-format
+msgid ""
+"That %(provider)s account is not the one connected to yours. Sign in with"
+" that one."
+msgstr ""
+"Esa cuenta de %(provider)s no es la que está conectada a la tuya. Inicia "
+"sesión con esa."
+
+#, python-format
+msgid ""
+"%(provider)s is the only way your account signs in. Set a password first,"
+" then disconnect it."
+msgstr ""
+"%(provider)s es la única forma de entrar en tu cuenta. Establece antes "
+"una contraseña y luego desconéctala."
+
+#, python-format
+msgid "Confirm your email address before connecting %(provider)s."
+msgstr "Confirma tu dirección de correo antes de conectar %(provider)s."
+
+#, python-format
+msgid "%(provider)s was connected to your account"
+msgstr "Se ha conectado %(provider)s a tu cuenta"
+
+#, python-format
+msgid ""
+"The %(provider)s account %(account)s was connected to your account here, "
+"and signs in to it from now on.\n"
+"\n"
+"If it was you, there is nothing to do. If it was not, sign in, disconnect"
+" it from your profile, change your password and contact the site's team."
+msgstr ""
+"La cuenta de %(provider)s %(account)s se ha conectado a tu cuenta de este"
+" sitio, y desde ahora sirve para entrar en ella.\n"
+"\n"
+"Si has sido tú, no tienes que hacer nada. Si no, inicia sesión, "
+"desconéctala desde tu perfil, cambia tu contraseña y avisa al equipo del "
+"sitio."
+
+#, python-format
+msgid "%(provider)s was disconnected from your account"
+msgstr "Se ha desconectado %(provider)s de tu cuenta"
+
+#, python-format
+msgid ""
+"The %(provider)s account %(account)s no longer signs in to your account "
+"here.\n"
+"\n"
+"If it was you, there is nothing to do. If it was not, sign in, change "
+"your password and contact the site's team."
+msgstr ""
+"La cuenta de %(provider)s %(account)s ya no sirve para entrar en tu "
+"cuenta de este sitio.\n"
+"\n"
+"Si has sido tú, no tienes que hacer nada. Si no, inicia sesión, cambia tu"
+" contraseña y avisa al equipo del sitio."
+
+#, python-format
+msgid "Confirm with %(provider)s"
+msgstr "Confirmar con %(provider)s"
+
+msgid "Confirm your address"
+msgstr "Confirma tu dirección"
+
+#, python-format
+msgid ""
+"Press the button to confirm that %(email)s is yours. You then sign in "
+"with %(provider)s once more, and your account is open."
+msgstr ""
+"Pulsa el botón para confirmar que %(email)s es tuya. Después inicias "
+"sesión con %(provider)s una vez más y tu cuenta queda abierta."
+
+#, python-format
+msgid "Confirm and continue with %(provider)s"
+msgstr "Confirmar y continuar con %(provider)s"
+
+msgid "Set a password"
+msgstr "Establecer una contraseña"

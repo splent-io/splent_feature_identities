@@ -9,9 +9,14 @@ Under a wrong password on the login page this feature can name the
 providers the account signs in with (auth's auth.login.error_hint slot).
 It is off unless the product sets EXTERNAL_LOGIN_PASSWORD_HINT, because it
 tells whoever types an address that an account exists for it.
+
+On auth's /account/reauthenticate it offers the providers the account signs
+in with (auth.reauthenticate.methods), for an account that proves who it is
+by signing in with one of them again, as one a provider opened must.
 """
 
 from flask import current_app, render_template, request
+from flask_login import current_user
 
 from splent_framework.hooks.template_hooks import register_template_hook
 
@@ -38,5 +43,27 @@ def login_password_hint():
     return render_template("hooks/login_password_hint.html", hint=hint)
 
 
+def reauthenticate_with_providers():
+    if not getattr(current_user, "is_authenticated", False):
+        return ""
+    from splent_io.splent_feature_auth.routes import safe_next_url
+    from splent_io.splent_feature_identities.oauth import is_configured, oauth_provider
+    from splent_io.splent_feature_identities.services import IdentitiesService
+
+    linked = [
+        oauth_provider(identity.provider)
+        for identity in IdentitiesService().identities_of(current_user.id)
+    ]
+    providers = [p for p in linked if p is not None and is_configured(p)]
+    if not providers:
+        return ""
+    return render_template(
+        "hooks/reauthenticate_providers.html",
+        providers=sorted(providers, key=lambda p: p.label),
+        next_url=safe_next_url(request.values.get("next")),
+    )
+
+
 register_template_hook("layout.scripts", disconnect_modal)
 register_template_hook("auth.login.error_hint", login_password_hint)
+register_template_hook("auth.reauthenticate.methods", reauthenticate_with_providers)
