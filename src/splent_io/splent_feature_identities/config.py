@@ -4,6 +4,12 @@ identities feature configuration.
 Injects environment variables into Flask app.config. The defaults are
 declared in [tool.splent.config] of pyproject.toml, where a product
 overrides them.
+
+[tool.splent.config_schema] declares each one's type. A framework that
+reads it (1.22.0 and later) resolves them itself right after inject_config,
+so a value of the wrong type stops the start there instead of keeping the
+default below, and the product's value reaches app.config as written. An
+older one leaves them to this module.
 """
 
 import logging

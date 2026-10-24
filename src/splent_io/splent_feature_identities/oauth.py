@@ -165,7 +165,11 @@ def public_url(endpoint: str, **values) -> str:
     """The full address of ``endpoint``, on OAUTH_REDIRECT_BASE_URL when the
     product sets it and from the request otherwise (see callback_url). A
     link that leaves the site, to a provider or in a mail, is built here."""
-    base = current_app.config.get("OAUTH_REDIRECT_BASE_URL")
+    # Without its trailing slash, as config.base_url writes it: a framework
+    # that reads [tool.splent.config_schema] puts the product's value in
+    # app.config as written, after inject_config.
+    base = (current_app.config.get("OAUTH_REDIRECT_BASE_URL") or "").strip()
+    base = base.rstrip("/")
     if base:
         return base + url_for(endpoint, **values)
     return url_for(endpoint, _external=True, **values)

@@ -91,3 +91,15 @@ OAUTH_REDIRECT_BASE_URL = ""
 # Seconds to wait for a provider on every request of the sign-in (the token,
 # who signed in) before telling the person it could not be reached.
 OAUTH_TIMEOUT = 10
+
+# ── Parameters ────────────────────────────────────────────────────────────────
+# The type and limits of each key above, which product:validate checks a
+# product's value against and the framework (1.22.0 and later) resolves at
+# boot: default < product < environment, a value of the wrong type stopping
+# the start instead of falling back to the default. An older framework
+# ignores it. deploy: the deployment's .env decides it; derivation: the
+# product decides it, and an environment that changes it is drift.
+[tool.splent.config_schema]
+EXTERNAL_LOGIN_PASSWORD_HINT = { type = "bool", bind = "derivation", help = "After a wrong password, name the providers the account signs in with." }
+OAUTH_REDIRECT_BASE_URL = { type = "url", pattern = "https?://.+", bind = "deploy", help = "The address people reach the site at, which every provider's callback is built on. Empty builds it from the request." }
+OAUTH_TIMEOUT = { type = "float", min = 0.1, bind = "deploy", help = "Seconds to wait for a provider on every request of the sign-in." }

@@ -140,6 +140,15 @@ def test_the_callback_is_built_on_the_public_address_when_one_is_set(app):
         assert callback_url(_provider()) == "https://www.uvlhub.io/acme/authorize"
 
 
+def test_a_public_address_written_with_a_trailing_slash_builds_the_same(app):
+    """The boot puts the product's value in app.config as written, so the
+    slash config.base_url drops from the environment's is dropped here."""
+    app.config["OAUTH_REDIRECT_BASE_URL"] = "https://www.uvlhub.io/"
+
+    with app.test_request_context(base_url="http://internal:5000"):
+        assert callback_url(_provider()) == "https://www.uvlhub.io/acme/authorize"
+
+
 # --- reading the provider's API -------------------------------------------
 
 
