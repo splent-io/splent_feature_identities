@@ -25,13 +25,6 @@ exclude = ["*.tests", "*.tests.*"]
 [tool.splent]
 cli_version = "1.25.1"
 
-# ── Feature Contract (auto-generated) ────────────────────────────────────────
-# Run `splent feature:contract --write` to refresh it from the source.
-# A refresh keeps description, category, tags, env,
-# requires.features_manual (dependencies invisible to static analysis),
-# requires.features_optional (what the scan infers is added to it)
-# and provides.routes_manual (routes built from configuration at
-# registration time, which have no literal path to find in source).
 [tool.splent.contract]
 description = "Sign-in provider accounts (ORCID, GitHub…) linked to users, and the one OAuth flow every provider registers on (register_oauth_provider): sign-in, connect, and new accounts through /account/complete-signup, a typed address opening one only through a mailed link. With the identities page, disconnecting, the rule that keeps a product without signup closed, and an optional hint on the login page"
 archetype = "full"
@@ -61,20 +54,6 @@ models    = ["ExternalIdentity"]
 hooks     = ["auth.login.error_hint", "auth.reauthenticate.methods", "layout.scripts"]
 routes    = true
 
-# ── Configuration ─────────────────────────────────────────────────────────────
-# What this feature reads from the environment, and what it falls back to.
-# One line per variable, the value being the default.
-#
-# This is where a default belongs, whether or not the feature ships a
-# container: docker/.env.example only exists for features that bring a
-# service, and a setting is not infrastructure. A product overrides any of
-# these in its own [tool.splent.config]; it never copies the ones it agrees
-# with. `splent product:env --merge` and `splent product:build` both read
-# this, so dev and deploy see the same values.
-#
-# Types map to what an env file can hold: true becomes "true", a list
-# becomes a comma separated string. Keys ending in _HOST_PORT get the
-# product's port offset, so two products can run at once.
 [tool.splent.config]
 # On the login page, after a wrong email or password, name the providers the
 # account signs in with ("This account signs in with ORCID"), for people who
@@ -92,13 +71,6 @@ OAUTH_REDIRECT_BASE_URL = ""
 # who signed in) before telling the person it could not be reached.
 OAUTH_TIMEOUT = 10
 
-# ── Parameters ────────────────────────────────────────────────────────────────
-# The type and limits of each key above, which product:validate checks a
-# product's value against and the framework (1.22.0 and later) resolves at
-# boot: default < product < environment, a value of the wrong type stopping
-# the start instead of falling back to the default. An older framework
-# ignores it. deploy: the deployment's .env decides it; derivation: the
-# product decides it, and an environment that changes it is drift.
 [tool.splent.config_schema]
 EXTERNAL_LOGIN_PASSWORD_HINT = { type = "bool", bind = "derivation", help = "After a wrong password, name the providers the account signs in with." }
 OAUTH_REDIRECT_BASE_URL = { type = "url", pattern = "https?://.+", bind = "deploy", help = "The address people reach the site at, which every provider's callback is built on. Empty builds it from the request." }
