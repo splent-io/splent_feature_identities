@@ -20,7 +20,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
     const disconnectModal = document.getElementById('disconnectModal');
     if (disconnectModal) {
         disconnectModal.addEventListener('show.bs.modal', function (event) {
