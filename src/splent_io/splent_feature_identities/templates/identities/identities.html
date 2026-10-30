@@ -43,7 +43,7 @@
                 {% if can_disconnect.get(identity.provider, True) %}
                 <form method="POST" action="{{ url_for('identities.disconnect_identity', provider=identity.provider, provider_id=identity.provider_id) }}" style="display:inline;">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Disconnect {{ identity.provider }}?')">
+                    <button data-confirm-tone="danger" data-confirm="Disconnect {{ identity.provider }}?" type="submit" class="btn btn-sm btn-danger">
                         Disconnect
                     </button>
                 </form>
