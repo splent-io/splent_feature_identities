@@ -7,9 +7,6 @@ identities_bp = create_blueprint(__name__)
 
 
 def init_feature(app):
-    from splent_io.splent_feature_identities.config import inject_config
-
-    inject_config(app)
     register_service(app, "IdentitiesService", IdentitiesService)
 
 

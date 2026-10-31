@@ -25,9 +25,11 @@ from authlib.integrations.flask_client import OAuth
 from flask import current_app, url_for
 from flask_babel import gettext as _
 
-from splent_io.splent_feature_identities.config import DEFAULT_OAUTH_TIMEOUT
-
 _EXTENSION = "authlib.integrations.flask_client"
+
+#: Seconds to wait for a provider in an app that has no OAUTH_TIMEOUT.
+DEFAULT_OAUTH_TIMEOUT = 10
+
 # The OAuthProvider of every registered provider, by name, in app.extensions.
 _PROVIDERS = "splent_feature_identities.providers"
 
@@ -165,9 +167,8 @@ def public_url(endpoint: str, **values) -> str:
     """The full address of ``endpoint``, on OAUTH_REDIRECT_BASE_URL when the
     product sets it and from the request otherwise (see callback_url). A
     link that leaves the site, to a provider or in a mail, is built here."""
-    # Without its trailing slash, as config.base_url writes it: a framework
-    # that reads [tool.splent.config_schema] puts the product's value in
-    # app.config as written, after inject_config.
+    # The framework puts the value in app.config as written, so the
+    # trailing slash is dropped here.
     base = (current_app.config.get("OAUTH_REDIRECT_BASE_URL") or "").strip()
     base = base.rstrip("/")
     if base:
