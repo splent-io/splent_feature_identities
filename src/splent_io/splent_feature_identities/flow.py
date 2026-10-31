@@ -70,6 +70,7 @@ from flask_login import current_user, login_user
 from itsdangerous import BadData, URLSafeTimedSerializer
 from werkzeug.datastructures import MultiDict
 from werkzeug.exceptions import NotFound
+from splent_framework.urls import safe_next_url
 
 from splent_io.splent_feature_auth.decorators import (
     confirm_email_first,
@@ -80,7 +81,7 @@ from splent_io.splent_feature_auth.reauth import (
     mark_authenticated,
     recently_authenticated,
 )
-from splent_io.splent_feature_auth.routes import landing_url, safe_next_url
+from splent_io.splent_feature_auth.routes import landing_url
 from splent_io.splent_feature_auth.services import email_confirmation_installed
 from splent_io.splent_feature_auth.tokens import keep_token_private
 from splent_io.splent_feature_identities.forms import complete_signup_form_class

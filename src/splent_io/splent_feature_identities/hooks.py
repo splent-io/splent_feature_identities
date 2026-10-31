@@ -46,7 +46,7 @@ def login_password_hint():
 def reauthenticate_with_providers():
     if not getattr(current_user, "is_authenticated", False):
         return ""
-    from splent_io.splent_feature_auth.routes import safe_next_url
+    from splent_framework.urls import safe_next_url
     from splent_io.splent_feature_identities.oauth import is_configured, oauth_provider
     from splent_io.splent_feature_identities.services import IdentitiesService
 

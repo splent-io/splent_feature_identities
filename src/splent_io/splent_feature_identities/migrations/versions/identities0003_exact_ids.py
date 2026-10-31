@@ -77,8 +77,9 @@ def clashes_under(bind, collation: str) -> dict[str, list[list[int]]]:
             f"{column} COLLATE {collation}" if column in COLUMNS else column
             for column in columns
         )
+        # The table, its columns and the collation are this migration's constants.
         rows = bind.execute(
-            sa.text(
+            sa.text(  # splent: allow sql-from-string
                 f"SELECT GROUP_CONCAT(id ORDER BY id) FROM {TABLE} "
                 f"GROUP BY {grouped} HAVING COUNT(*) > 1"
             )
