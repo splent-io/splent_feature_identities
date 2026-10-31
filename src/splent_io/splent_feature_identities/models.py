@@ -40,6 +40,9 @@ class ExternalIdentity(db.Model):
     verifies nothing (ORCID), and for an address the person typed.
     """
 
+    # Kept by the feature itself: not in the admin panel's generic screens.
+    __admin_internal__ = True
+
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
     provider = db.Column(exact_text(50), nullable=False)
