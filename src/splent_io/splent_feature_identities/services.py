@@ -82,8 +82,10 @@ class IdentitiesService(BaseService):
     The rules every provider follows: an identity resolves to the account it
     is linked to, and a sign-in never joins an existing account because an
     email matches (nothing proves the person owns that address). Linking
-    happens from inside the account, through the connect flow, and an
-    account links one account of each provider at most. Linking and
+    happens from inside the account, through the connect flow, or from the
+    link mailed to the account's address, followed and then signed in with
+    the same provider account, and an account links one account of each
+    provider at most. Linking and
     unlinking are for an account that may act sensitively (auth's
     User.may_act_sensitively: one carried over unconfirmed confirms its
     address first), both are mailed to the owner, and the last way an
@@ -134,15 +136,17 @@ class IdentitiesService(BaseService):
             identity.provider_username = username
             self.repository.session.commit()
 
-    def link(self, user, provider, account) -> str | None:
-        """Link the provider account to ``user``, who is signed in.
+    def link(self, user, provider, account, address_confirmed=False) -> str | None:
+        """Link the provider account to ``user``, who is signed in, or who
+        has just proved the account's address (``address_confirmed``: the
+        link mailed to it, see account_to_link).
 
         ``provider`` is the OAuthProvider and ``account`` the ProviderAccount
         its callback read. Returns None when it is linked (or already was),
         and otherwise the message that says why it was not. A new link is
         announced (identity-linked) and mailed to the owner.
         """
-        if not user.may_act_sensitively():
+        if not address_confirmed and not user.may_act_sensitively():
             return _(
                 "Confirm your email address before connecting %(provider)s.",
                 provider=provider.label,
@@ -292,6 +296,43 @@ class IdentitiesService(BaseService):
             _discard(user)
             raise IdentityTaken() from exc
         return user
+
+    def account_to_link(self, email: str, provider) -> User | None:
+        """The account a provider sign-in may be linked to by proving
+        ``email``, or None.
+
+        Not one that is switched off or must reset its password (a probable
+        takeover), and not one already linked to an account of ``provider``.
+        """
+        user = authentication_service.find_by_email(email)
+        if user is None or user.is_disabled or user.must_reset_password:
+            return None
+        if self.identity_of(user.id, provider.name) is not None:
+            return None
+        return user
+
+    def mail_link_to_account(self, user, provider, account, link: str, hours: int):
+        """Mail the holder of an account the link that connects the provider
+        account that asked for it. The mail names that provider account, so
+        whoever did not ask knows it was not them, and nothing changes
+        without the link and a new sign-in as that provider account.
+        Returns whether a mail went.
+        """
+        subject = _("Connect %(provider)s to your account", provider=provider.label)
+        body = _(
+            "Someone signed in with %(provider)s as %(account)s and gave this "
+            "address, which already has an account here.\n\n"
+            "If it was you, follow this link. You sign in with %(provider)s "
+            "once more and it is connected to your account:\n\n"
+            "%(link)s\n\n"
+            "The link works for %(hours)s hours. If it was not you, ignore "
+            "this message: nothing changes without it.",
+            provider=provider.label,
+            account=account.username or account.provider_id,
+            link=link,
+            hours=hours,
+        )
+        return _mail(user.email, subject, body, provider)
 
     def mail_signup_link(self, email: str, provider, account, link: str, hours: int):
         """Mail the link that opens an account with a typed address.

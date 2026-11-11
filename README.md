@@ -28,7 +28,7 @@ behave the same way.
 |---|---|
 | A provider account signs in to the account it is linked to, and only when that account is active | `linked_user(provider, provider_id)`, then `flow.sign_in`, which checks `active` and `login_user` |
 | A sign-in never joins an existing account because an email matches, since nothing proves the person owns the account here | An address another account has opens nothing (`EmailTaken`) |
-| Linking happens from inside the account, through the provider's connect link | `link(user, provider, account)`, only for the account that started the connect |
+| Linking happens from inside the account, through the provider's connect link, or by proving the account's address | `link(user, provider, account)`, for the account that started the connect, or from the link `mail_link_to_account` sends to the address, followed and signed in again with the same provider account (not for an account switched off, that must reset its password, or already linked on that provider) |
 | Linking needs a recent sign-in, since it gives the account a new way in | `flow.begin_connect` sends a sign-in older than auth's `AUTH_REAUTH_SECONDS` to `/account/reauthenticate` first, and comes back |
 | Linking and unlinking wait until the address is confirmed, for an account carried over from an older site | auth's `User.may_act_sensitively()`; the connect and the disconnect send such an account to confirm its address |
 | The owner hears of every link and unlink | A mail to the account's address, and the signals `identity-linked` and `identity-disconnected` |

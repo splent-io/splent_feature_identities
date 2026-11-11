@@ -301,6 +301,8 @@ def _finish(name: str):
         return redirect(back)
 
     if _confirms(confirmed, provider, account):
+        if confirmed.get("link_existing"):
+            return _link_confirmed(provider, account, confirmed, next_url)
         return _open_confirmed(provider, account, confirmed, next_url)
     _remember_pending(provider, account, next_url)
     return redirect(url_for("identities.complete_signup"))
@@ -349,9 +351,11 @@ def open_account(provider, account, form, next_url=None):
     An address the provider verified opens the account at once and signs
     in. A typed one, when the product confirms addresses, opens nothing:
     the answer is "we sent a link to that address" whether the address has
-    an account or not, and the link (mail_signup_link) only opens one for a
-    free address, once followed. A product that confirms no addresses opens
-    the account with the typed address at once, and says it could not when
+    an account or not. The link opens an account for a free address and
+    connects the provider to the account of a taken one, once followed and
+    signed in with the same provider account. A product that confirms no
+    addresses opens the account with the typed address at once, and says it
+    could not when
     the address is taken, as its sign-up form would.
     """
     if account.email is None and email_confirmation_installed():
@@ -389,6 +393,7 @@ def show_signup_link(token: str):
         form=ConfirmForm(),
         provider=provider,
         email=data["email"],
+        link_existing=bool(data.get("link_existing")),
     )
 
 
@@ -460,21 +465,32 @@ def _mail_signup_link(provider, account, form, next_url):
     if service.get_identity(provider.name, account.provider_id) is not None:
         flash(_already_used(provider), "warning")
         return redirect(_login(next_url))
+    hours = SIGNUP_LINK_SECONDS // 3600
+    existing = service.account_to_link(email, provider)
     link = public_url(
         "identities.confirm_signup",
-        token=_signup_link_token(provider, account, email, next_url),
+        token=_signup_link_token(
+            provider,
+            account,
+            existing.email if existing is not None else email,
+            next_url,
+            link_existing=existing is not None,
+        ),
     )
-    service.mail_signup_link(
-        email, provider, account, link, hours=SIGNUP_LINK_SECONDS // 3600
-    )
+    if existing is not None:
+        service.mail_link_to_account(existing, provider, account, link, hours=hours)
+    else:
+        service.mail_signup_link(email, provider, account, link, hours=hours)
     flash(_check_your_mail(email, provider), "info")
     return redirect(_login(next_url))
 
 
-def _signup_link_token(provider, account, email, next_url) -> str:
-    """The signed token of the link: who signed in, the address, and the
-    form the person sent, as sent, so following the link opens the account
-    with what they checked."""
+def _signup_link_token(provider, account, email, next_url, link_existing=False) -> str:
+    """The signed token of the link: who signed in, the address, the form
+    the person sent, as sent, so following the link opens the account with
+    what they checked, and whether it connects the account the address
+    already had (decided when it is mailed, so an address taken later opens
+    nothing)."""
     fields = [
         [name, value]
         for name, value in request.form.items(multi=True)
@@ -487,6 +503,7 @@ def _signup_link_token(provider, account, email, next_url) -> str:
             "email": email,
             "form": fields,
             "next": next_url,
+            "link_existing": link_existing,
         }
     )
 
@@ -519,6 +536,22 @@ def _confirms(confirmed, provider, account) -> bool:
         and confirmed.get("provider_id") == account.provider_id
         and time.time() - confirmed.get("at", 0) <= PENDING_SECONDS
     )
+
+
+def _link_confirmed(provider, account, confirmed, next_url):
+    """Connect the provider account to the account whose address the person
+    proved through the link, now that the provider says the same person is
+    back, and sign in."""
+    service = IdentitiesService()
+    user = service.account_to_link(confirmed["email"], provider)
+    if user is None:
+        flash(_not_opened(provider), "danger")
+        return redirect(_login(next_url))
+    error = service.link(user, provider, account, address_confirmed=True)
+    if error:
+        flash(error, "danger")
+        return redirect(_login(next_url))
+    return sign_in(user, provider, next_url)
 
 
 def _open_confirmed(provider, account, confirmed, next_url):

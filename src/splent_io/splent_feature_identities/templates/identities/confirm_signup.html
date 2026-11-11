@@ -15,7 +15,11 @@
 
         <form method="post" data-confirm-signup>
             {{ form.hidden_tag() }}
+            {% if link_existing %}
+            <p>{{ _('Press the button to confirm that %(email)s is yours. You then sign in with %(provider)s once more, and it is connected to your account.', email=email, provider=provider.label) }}</p>
+            {% else %}
             <p>{{ _('Press the button to confirm that %(email)s is yours. You then sign in with %(provider)s once more, and your account is open.', email=email, provider=provider.label) }}</p>
+            {% endif %}
             <button type="submit" class="btn btn-primary">{{ _('Confirm and continue with %(provider)s', provider=provider.label) }}</button>
         </form>
 

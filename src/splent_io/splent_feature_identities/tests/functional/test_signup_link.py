@@ -182,6 +182,72 @@ def test_another_provider_account_back_opens_nothing(
     assert left[flow.PENDING]["provider_id"] == "acme-2"
 
 
+def _existing_account(test_app, **fields):
+    with test_app.app_context():
+        return (
+            UserRepository()
+            .create(email=EMAIL, password=PASSWORD, active=True, **fields)
+            .id
+        )
+
+
+def test_the_link_to_a_taken_address_connects_its_account_and_signs_in(
+    test_client, test_app, fake_oauth, mailbox
+):
+    user_id = _existing_account(test_app)
+    _send_last_step(test_client)
+    assert "Connect Acme ID to your account" in mailbox[-1][1]
+    page = test_client.get(_link(mailbox))
+    assert b"connected to your account" in page.data
+    test_client.post(_link(mailbox))
+    mailbox_before = len(mailbox)
+
+    response, signed_in, left = _back_at_the_callback(test_client, test_app)
+
+    assert response.location.endswith("/team")
+    assert signed_in == user_id
+    assert left[flow.CONFIRMED] is None
+    with test_app.app_context():
+        assert UserRepository().count() == 1
+        identity = IdentitiesService().identity_of(user_id, "acme")
+        assert identity.provider_id == "acme-1"
+    # The owner hears of the new way in.
+    assert len(mailbox) == mailbox_before + 1
+    assert "connected to your account" in mailbox[-1][1]
+
+
+def test_another_provider_account_back_connects_nothing(
+    test_client, test_app, fake_oauth, mailbox
+):
+    """The holder of the address follows a link someone else asked for, and
+    signs in with an acme account of their own."""
+    user_id = _existing_account(test_app)
+    _send_last_step(test_client)
+    test_client.post(_link(mailbox))
+    fake_oauth.account = ProviderAccount(provider_id="acme-2", username="grace")
+
+    _response, signed_in, _left = _back_at_the_callback(test_client, test_app)
+
+    assert signed_in is None
+    with test_app.app_context():
+        assert IdentitiesService().identity_of(user_id, "acme") is None
+
+
+def test_an_account_that_must_reset_its_password_gets_no_link(
+    test_client, test_app, fake_oauth, mailbox
+):
+    user_id = _existing_account(test_app, must_reset_password=True)
+
+    _send_last_step(test_client)
+
+    [(to, subject, body)] = mailbox
+    assert to == EMAIL
+    assert "Someone tried to open an account" in subject
+    assert "/account/complete-signup/" not in body
+    with test_app.app_context():
+        assert IdentitiesService().identity_of(user_id, "acme") is None
+
+
 def test_a_second_sign_in_reads_the_same_whatever_the_address(
     test_client, test_app, fake_oauth, mailbox
 ):

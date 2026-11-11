@@ -170,7 +170,8 @@ def test_a_typed_address_with_an_account_is_answered_the_same(
     test_client, fake_oauth, mailbox, confirming
 ):
     """Whoever types an address learns nothing about it: the answer is the
-    one a free address gets, and the holder is told by mail instead."""
+    one a free address gets, and the holder gets the link that connects
+    the provider account by mail instead."""
     # Eve types an address nobody has yet.
     _waiting(test_client)
     test_client.post(PAGE, data={"email": EMAIL, "name": "Eve", "surname": "X"})
@@ -194,8 +195,8 @@ def test_a_typed_address_with_an_account_is_answered_the_same(
         assert IdentitiesService().get_identity("acme", "acme-1") is None
     [(to, subject, body)] = mailbox
     assert to == EMAIL
-    assert "Someone tried to open an account" in subject
-    assert "connect Acme ID from your profile" in body
+    assert "Connect Acme ID to your account" in subject
+    assert "/account/complete-signup/" in body
 
 
 def test_a_verified_address_with_an_account_opens_nothing(
