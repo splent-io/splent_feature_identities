@@ -76,8 +76,8 @@ and sets one on My account, or with the reset, if they want.
 
 ### A typed address opens the account through a link
 
-Where the product confirms addresses (a confirmation feature is installed,
-as in uvlhub), a typed address opens nothing when the last step is sent:
+Where the product confirms addresses (a confirmation feature is installed),
+a typed address opens nothing when the last step is sent:
 
 1. A link to `/account/complete-signup/<token>` goes to the address. The
    token is signed for this purpose alone, works for 24 hours
@@ -239,7 +239,7 @@ links the account on the provider's site.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `OAUTH_REDIRECT_BASE_URL` | empty | The address people reach the site at (`https://www.uvlhub.io`). Every callback is built on it, so it matches the one registered with the provider whatever Host header a request carries. Empty builds it from the request, which behind a reverse proxy needs `SPLENT_TRUSTED_PROXIES` |
+| `OAUTH_REDIRECT_BASE_URL` | empty | The address people reach the site at (`https://hub.example.org`). Every callback is built on it, so it matches the one registered with the provider whatever Host header a request carries. Empty builds it from the request, which behind a reverse proxy needs `SPLENT_TRUSTED_PROXIES` |
 | `OAUTH_TIMEOUT` | 10 | Seconds to wait for a provider on every request of the sign-in before telling the person it could not be reached |
 | `EXTERNAL_LOGIN_PASSWORD_HINT` | false | After a wrong email or password on the login page, names the providers the account signs in with |
 

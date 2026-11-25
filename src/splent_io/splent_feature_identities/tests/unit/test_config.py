@@ -80,8 +80,8 @@ def test_the_callbacks_are_built_from_the_request_when_nothing_sets_a_base(
 @pytest.mark.parametrize(
     "value, expected",
     [
-        ("https://www.uvlhub.io", "https://www.uvlhub.io/callback"),
-        ("https://www.uvlhub.io/", "https://www.uvlhub.io/callback"),
+        ("https://hub.example.org", "https://hub.example.org/callback"),
+        ("https://hub.example.org/", "https://hub.example.org/callback"),
         ("http://localhost:5012/", "http://localhost:5012/callback"),
     ],
 )
@@ -96,7 +96,7 @@ def test_the_callbacks_are_built_on_the_base_without_its_trailing_slash(
         assert public_url("callback") == expected
 
 
-@pytest.mark.parametrize("value", ["www.uvlhub.io", "ftp://uvlhub.io", "/uvlhub"])
+@pytest.mark.parametrize("value", ["hub.example.org", "ftp://hub.example.org", "/hub"])
 def test_a_base_that_is_not_an_address_stops_the_boot(monkeypatch, value):
     """A callback built on it would never match the one registered with the
     provider, so the start stops and names the key."""

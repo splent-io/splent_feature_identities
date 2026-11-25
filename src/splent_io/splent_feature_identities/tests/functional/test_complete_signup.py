@@ -26,7 +26,7 @@ PASSWORD = "secret-123456"
 
 @pytest.fixture
 def confirming(test_app):
-    """Only where the product confirms addresses, as uvlhub does (D2)."""
+    """Only where the product confirms addresses (D2)."""
     with test_app.app_context():
         if not email_confirmation_installed():
             pytest.skip("the product confirms no addresses")
