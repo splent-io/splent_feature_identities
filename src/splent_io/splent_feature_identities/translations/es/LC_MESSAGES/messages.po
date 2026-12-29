@@ -357,3 +357,33 @@ msgstr "Confirmar y continuar con %(provider)s"
 
 msgid "Set a password"
 msgstr "Establecer una contraseña"
+
+msgid "Back"
+msgstr "Volver"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Connected Identities"
+msgstr "Cuentas conectadas"
+
+msgid "Disconnect"
+msgstr "Desconectar"
+
+msgid "Disconnect Account"
+msgstr "Desconectar la cuenta"
+
+msgid "Manage your linked accounts."
+msgstr "Las cuentas que tienes enlazadas."
+
+msgid "Main account"
+msgstr "Cuenta principal"
+
+msgid "The account you are about to disconnect"
+msgstr "La cuenta que vas a desconectar"
+
+msgid "You can connect it again later."
+msgstr "Puedes volver a conectarla después."
+
+msgid "Close"
+msgstr "Cerrar"
