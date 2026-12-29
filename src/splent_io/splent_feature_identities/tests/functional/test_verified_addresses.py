@@ -43,6 +43,7 @@ def _account(test_app, email):
         return UserRepository().find_by_email(email)
 
 
+@pytest.mark.opens_accounts
 def test_an_address_the_provider_verified_opens_a_verified_account(
     test_client, test_app, fake_oauth, mailbox
 ):
@@ -55,6 +56,7 @@ def test_an_address_the_provider_verified_opens_a_verified_account(
     assert user.active is True
 
 
+@pytest.mark.opens_accounts
 def test_a_typed_address_where_nothing_confirms_opens_an_unverified_account(
     test_client, test_app, fake_oauth, mailbox, monkeypatch
 ):
@@ -73,6 +75,7 @@ def test_a_typed_address_where_nothing_confirms_opens_an_unverified_account(
     assert user.active is True
 
 
+@pytest.mark.opens_accounts
 def test_where_unverified_accounts_are_kept_out_a_typed_address_opens_nothing(
     test_client, test_app, fake_oauth, mailbox, monkeypatch
 ):
@@ -92,6 +95,7 @@ def test_where_unverified_accounts_are_kept_out_a_typed_address_opens_nothing(
         assert not sess.get("_user_id")
 
 
+@pytest.mark.opens_accounts
 def test_an_account_that_goes_takes_its_identities(
     test_client, test_app, fake_oauth, mailbox
 ):
@@ -119,6 +123,7 @@ def test_an_account_that_goes_takes_its_identities(
         assert ExternalIdentity.query.filter_by(user_id=user_id).count() == 0
 
 
+@pytest.mark.opens_accounts
 def test_the_login_hint_finds_the_account_as_the_login_does(
     test_client, test_app, fake_oauth, mailbox
 ):

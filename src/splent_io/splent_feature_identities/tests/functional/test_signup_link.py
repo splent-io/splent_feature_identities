@@ -102,6 +102,7 @@ def _account_of(test_app, email):
         )
 
 
+@pytest.mark.opens_accounts
 def test_opening_the_link_shows_a_button_and_starts_nothing(
     test_client, test_app, fake_oauth, mailbox
 ):
@@ -121,6 +122,7 @@ def test_opening_the_link_shows_a_button_and_starts_nothing(
     assert "script-src 'self'" in page.headers.getlist("Content-Security-Policy")[-1]
 
 
+@pytest.mark.opens_accounts
 def test_following_the_link_goes_to_the_provider_once_more(
     test_client, test_app, fake_oauth, mailbox
 ):
@@ -138,6 +140,7 @@ def test_following_the_link_goes_to_the_provider_once_more(
     assert _account_of(test_app, EMAIL) is None
 
 
+@pytest.mark.opens_accounts
 def test_the_same_provider_account_back_opens_the_account_and_signs_in(
     test_client, test_app, fake_oauth, mailbox, heard
 ):
@@ -163,6 +166,7 @@ def test_the_same_provider_account_back_opens_the_account_and_signs_in(
         assert (profile.name, profile.surname) == ("Ada", "Lovelace")
 
 
+@pytest.mark.opens_accounts
 def test_another_provider_account_back_opens_nothing(
     test_client, test_app, fake_oauth, mailbox
 ):
@@ -191,6 +195,7 @@ def _existing_account(test_app, **fields):
         )
 
 
+@pytest.mark.opens_accounts
 def test_the_link_to_a_taken_address_connects_its_account_and_signs_in(
     test_client, test_app, fake_oauth, mailbox
 ):
@@ -216,6 +221,7 @@ def test_the_link_to_a_taken_address_connects_its_account_and_signs_in(
     assert "connected to your account" in mailbox[-1][1]
 
 
+@pytest.mark.opens_accounts
 def test_another_provider_account_back_connects_nothing(
     test_client, test_app, fake_oauth, mailbox
 ):
@@ -233,6 +239,7 @@ def test_another_provider_account_back_connects_nothing(
         assert IdentitiesService().identity_of(user_id, "acme") is None
 
 
+@pytest.mark.opens_accounts
 def test_an_account_that_must_reset_its_password_gets_no_link(
     test_client, test_app, fake_oauth, mailbox
 ):
@@ -248,6 +255,7 @@ def test_an_account_that_must_reset_its_password_gets_no_link(
         assert IdentitiesService().identity_of(user_id, "acme") is None
 
 
+@pytest.mark.opens_accounts
 def test_a_second_sign_in_reads_the_same_whatever_the_address(
     test_client, test_app, fake_oauth, mailbox
 ):
@@ -265,6 +273,7 @@ def test_a_second_sign_in_reads_the_same_whatever_the_address(
     assert taken.location.endswith(PAGE)
 
 
+@pytest.mark.opens_accounts
 def test_an_address_taken_meanwhile_opens_nothing(
     test_client, test_app, fake_oauth, mailbox
 ):
@@ -282,6 +291,7 @@ def test_an_address_taken_meanwhile_opens_nothing(
         assert IdentitiesService().get_identity("acme", "acme-1") is None
 
 
+@pytest.mark.opens_accounts
 def test_a_link_that_was_tampered_with_opens_nothing(
     test_client, test_app, fake_oauth, mailbox
 ):
@@ -301,6 +311,7 @@ def test_a_link_that_was_tampered_with_opens_nothing(
         assert flow.CONFIRMED not in sess
 
 
+@pytest.mark.opens_accounts
 def test_an_expired_link_opens_nothing(test_client, test_app, fake_oauth):
     class Yesterday(TimestampSigner):
         """Signs as a day and a minute ago."""
@@ -322,6 +333,7 @@ def test_an_expired_link_opens_nothing(test_client, test_app, fake_oauth):
         assert flow.CONFIRMED not in sess
 
 
+@pytest.mark.opens_accounts
 def test_a_link_back_too_late_at_the_provider_opens_nothing(
     test_client, test_app, fake_oauth, mailbox
 ):

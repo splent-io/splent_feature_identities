@@ -67,6 +67,7 @@ def _account_of(test_client, email):
         )
 
 
+@pytest.mark.opens_accounts
 def test_without_a_sign_in_waiting_the_page_sends_to_the_login(test_client, fake_oauth):
     response = test_client.get(PAGE)
 
@@ -75,6 +76,7 @@ def test_without_a_sign_in_waiting_the_page_sends_to_the_login(test_client, fake
     assert _flashes(test_client) == ["That sign-in has expired. Please sign in again."]
 
 
+@pytest.mark.opens_accounts
 def test_a_sign_in_that_waited_too_long_has_expired(test_client, fake_oauth):
     _waiting(test_client)
     with test_client.session_transaction() as sess:
@@ -85,6 +87,7 @@ def test_a_sign_in_that_waited_too_long_has_expired(test_client, fake_oauth):
     assert response.location.endswith("/login")
 
 
+@pytest.mark.opens_accounts
 def test_the_page_asks_for_an_address_the_provider_did_not_verify(
     test_client, fake_oauth
 ):
@@ -97,6 +100,7 @@ def test_the_page_asks_for_an_address_the_provider_did_not_verify(
     assert "You signed in with Acme ID as ada" in html
 
 
+@pytest.mark.opens_accounts
 def test_the_page_uses_the_address_the_provider_verified(test_client, fake_oauth):
     _waiting(test_client, email=EMAIL)
 
@@ -106,6 +110,7 @@ def test_the_page_uses_the_address_the_provider_verified(test_client, fake_oauth
     assert f"Your account will use {EMAIL}, the address Acme ID verified" in html
 
 
+@pytest.mark.opens_accounts
 def test_a_verified_address_opens_the_account_and_signs_in(
     test_client, fake_oauth, mailbox
 ):
@@ -126,6 +131,7 @@ def test_a_verified_address_opens_the_account_and_signs_in(
         assert flow.PENDING not in sess
 
 
+@pytest.mark.opens_accounts
 def test_the_address_of_a_verified_sign_in_cannot_be_swapped(
     test_client, fake_oauth, mailbox
 ):
@@ -141,6 +147,7 @@ def test_the_address_of_a_verified_sign_in_cannot_be_swapped(
     assert _account_of(test_client, "other@example.com") is None
 
 
+@pytest.mark.opens_accounts
 def test_a_typed_address_opens_nothing_until_its_link_is_followed(
     test_client, fake_oauth, mailbox, confirming
 ):
@@ -166,6 +173,7 @@ def test_a_typed_address_opens_nothing_until_its_link_is_followed(
         assert flow.PENDING not in sess
 
 
+@pytest.mark.opens_accounts
 def test_a_typed_address_with_an_account_is_answered_the_same(
     test_client, fake_oauth, mailbox, confirming
 ):
@@ -199,6 +207,7 @@ def test_a_typed_address_with_an_account_is_answered_the_same(
     assert "/account/complete-signup/" in body
 
 
+@pytest.mark.opens_accounts
 def test_a_verified_address_with_an_account_opens_nothing(
     test_client, fake_oauth, mailbox
 ):
@@ -218,6 +227,7 @@ def test_a_verified_address_with_an_account_opens_nothing(
         assert IdentitiesService().get_identity("acme", "acme-1") is None
 
 
+@pytest.mark.opens_accounts
 def test_missing_details_are_asked_again_and_nothing_is_opened(
     test_client, fake_oauth, mailbox
 ):
@@ -232,6 +242,7 @@ def test_missing_details_are_asked_again_and_nothing_is_opened(
         assert UserRepository().count() == 0
 
 
+@pytest.mark.opens_accounts
 def test_a_name_too_long_for_its_column_is_refused_by_the_form(
     test_client, fake_oauth, mailbox
 ):
@@ -257,6 +268,7 @@ def test_a_product_without_signup_opens_no_account_here_either(
         assert UserRepository().count() == 0
 
 
+@pytest.mark.opens_accounts
 def test_someone_signed_in_meanwhile_has_no_account_to_open(
     test_client, fake_oauth, mailbox
 ):
@@ -275,6 +287,7 @@ def test_someone_signed_in_meanwhile_has_no_account_to_open(
     assert _account_of(test_client, EMAIL) is None
 
 
+@pytest.mark.opens_accounts
 def test_the_last_step_speaks_spanish(test_client, test_app, fake_oauth, monkeypatch):
     supported = list(test_app.config.get("BABEL_SUPPORTED_LOCALES") or ["en"])
     if "es" not in supported:

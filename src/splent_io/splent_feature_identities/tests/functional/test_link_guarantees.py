@@ -284,6 +284,7 @@ def test_a_provider_the_account_is_not_connected_to_proves_nothing(
 # ── Accounts a provider opens ────────────────────────────────────────────────
 
 
+@pytest.mark.opens_accounts
 def test_an_account_a_provider_opens_has_no_usable_password(test_client, fake_oauth):
     with test_client.session_transaction() as sess:
         sess[flow.PENDING] = {

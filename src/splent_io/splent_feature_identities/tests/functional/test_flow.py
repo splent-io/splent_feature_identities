@@ -149,6 +149,7 @@ def test_an_account_that_is_not_active_is_not_signed_in(fake_oauth, request_to):
         assert "not active" in message
 
 
+@pytest.mark.opens_accounts
 def test_an_unlinked_provider_account_starts_a_new_account(fake_oauth, request_to):
     with request_to():
         response = _back({"mode": "sign_in", "next": "/team"})
@@ -310,6 +311,7 @@ def test_connecting_an_account_linked_elsewhere_is_refused(fake_oauth, request_t
 # --- the account waiting for its details ----------------------------------------
 
 
+@pytest.mark.opens_accounts
 def test_a_pending_account_waits_a_quarter_of_an_hour(fake_oauth, request_to):
     with request_to():
         _back({"mode": "sign_in", "next": None})
