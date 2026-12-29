@@ -13,11 +13,7 @@
 
         <h1>{{ _('Create your account') }}</h1>
 
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% for category, message in messages %}
-                <div class="alert alert-{{ category }}">{{ message }}</div>
-            {% endfor %}
-        {% endwith %}
+        {{ flashes() }}
 
         <p class="text-muted" data-provider="{{ provider.name }}">
             {{ _('You signed in with %(provider)s as %(account)s. Check your details to open your account here.', provider=provider.label, account=account.username or account.provider_id) }}
