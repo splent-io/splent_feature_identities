@@ -12,7 +12,7 @@ license-files = ["COPYING", "COPYING.LESSER"]
 
 dependencies = [
     "Authlib==1.6.12",
-    "splent_framework>=1.44.0",
+    "splent_framework>=1.47.0",
 ]
 
 [tool.setuptools]
