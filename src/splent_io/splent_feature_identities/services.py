@@ -108,7 +108,7 @@ class IdentitiesService(BaseService):
     def linked_user(self, provider: str, provider_id) -> User | None:
         identity = self.repository.get_by_provider_id(provider, provider_id)
         if identity and identity.user_id:
-            return self.repository.session.get(User, identity.user_id)
+            return authentication_service.get_by_id(identity.user_id)
         return None
 
     def add_identity(
@@ -476,7 +476,7 @@ class IdentitiesService(BaseService):
         """
         if not email:
             return []
-        user = _account_with(email)
+        user = authentication_service.find_by_email(email)
         if not user:
             return []
         return sorted(
@@ -514,18 +514,6 @@ def _mail(email: str, subject: str, body: str, provider) -> bool:
     except Exception:
         current_app.logger.exception("Could not send a mail about a %s sign-in", name)
         return False
-
-
-def _account_with(email: str):
-    """The account the address belongs to, compared the way auth's login
-    compares it: by the canonical address from auth 1.22 (so an accented
-    look-alike finds nothing), under the column's collation before it."""
-    from splent_io.splent_feature_auth.repositories import UserRepository
-
-    repo = UserRepository()
-    if hasattr(repo, "find_by_email"):
-        return repo.find_by_email(email)
-    return User.query.filter_by(email=email.strip()).first()
 
 
 def _label(provider: str) -> str:
